@@ -12,6 +12,9 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, model_validator
 
+# The Olist semantic layer, next to this module.
+SEMANTIC_LAYER_PATH = Path(__file__).with_name("semantic_layer.yaml")
+
 
 class Column(BaseModel):
     name: str
@@ -98,6 +101,40 @@ def load_semantic_layer(path: Path | str) -> SemanticLayer:
     """
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     return SemanticLayer.model_validate(data)
+
+
+def render_for_model(layer: SemanticLayer) -> str:
+    """The semantic layer as plain text for the model's prompt.
+
+    Personal columns are left out completely, so the model does not even know
+    they exist (ADR 0005). `{reference_date}` in any text becomes the real date.
+    """
+    today = layer.reference_date.isoformat()
+    lines = [
+        f"Today is {today}: the reference date of the data.",
+        "Columns are written as table.column.",
+        "",
+        "Tables:",
+    ]
+    for table in layer.tables:
+        lines.append(f"- {table.name}: {table.description}")
+        for column in table.columns:
+            if not column.personal:
+                lines.append(f"  - {table.name}.{column.name}: {column.description}")
+
+    lines += ["", "Relationships (join paths):"]
+    lines += [f"- {relationship.column} = {relationship.references}" for relationship in layer.relationships]
+
+    lines += ["", "Metrics:"]
+    for metric in layer.metrics:
+        lines.append(f"- {metric.name}: {metric.description}")
+        lines.append(f"  expression: {metric.expression}")
+        if metric.filters:
+            lines.append(f"  filters: {' AND '.join(metric.filters)}")
+        lines.append(f"  time column: {metric.time_column}")
+        lines.append(f"  dimensions: {', '.join(metric.dimensions)}")
+
+    return "\n".join(lines).replace("{reference_date}", today)
 
 
 def _reject_duplicates(message: str, names: list[str]) -> None:
