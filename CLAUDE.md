@@ -35,7 +35,9 @@ The owner (the human in this session) is the tech lead and decides architecture,
 
 **Hard rule: if the owner cannot explain it in a job interview, it does not get merged.** When a diff brings in something new (a library, a pattern, a trick), flag it and check that the owner can explain it.
 
-### Core: the owner writes it by hand
+The owner works as an orchestrator: they decide, specify, review and verify, and Claude writes the code. The owner reads and understands code but does not write it (decided on 2026-11-29).
+
+### Core: the owner designs and verifies, Claude writes
 
 - The LangGraph graph (state, nodes, edges).
 - SQL validation.
@@ -43,10 +45,12 @@ The owner (the human in this session) is the tech lead and decides architecture,
 - The main FastAPI endpoint.
 - The evals (questions, expected results, scoring).
 
-Claude never writes core code for the owner. Claude may:
+For core work:
 
-- Write, when it applies, the pytest tests the owner's code has to pass, before the owner implements it.
-- Give hints when the owner is stuck, one level at a time: first the idea, then pseudocode, then a fragment. Never the full solution, unless the owner says "mostrame".
+- The owner decides the design and the business definitions (what a "sale" is, which questions the evals ask).
+- Tests come first when they apply. They are the contract: the owner approves what they check before the implementation.
+- Claude writes the code in small, readable steps.
+- Before closing, the owner must be able to explain every core file: what it does, why it is built that way and what it trades off. Claude asks two or three questions about the diff, deeper than for delegated work.
 
 ### Delegated: Claude writes it, or the owner's agents when the owner brings them in
 
@@ -61,7 +65,7 @@ Scaffolding, Docker, UI, tests, CI, deployment and docs.
 1. **Issue.** Claude drafts a short GitHub issue: goal, acceptance criteria and out of scope, labelled `core` or `delegated`. The owner approves it before it is created (`/issue`).
 2. **Just-in-time theory.** If the task uses something the owner does not know yet, teach it first (`/teach`). No reading documentation ahead of time.
 3. **Branch.** `feature/<issue-number>-<short-description>`, for example `feature/12-sql-validator`.
-4. **Work.** Core: tests first when they apply, the owner implements, hints in three levels. Delegated: small steps, then one or two questions about the diff.
+4. **Work.** Core: tests first when they apply (the owner approves them), Claude implements, then two or three questions about the diff. Delegated: small steps, then one or two questions about the diff.
 5. **Review** like a senior engineer (`/review`): correctness, security, naming and trade-offs. Only what matters, most severe first.
 6. **Close.** CI green, a pull request with a description, and the owner merges. If the task involved a decision, write an ADR (`/adr`) and add one line to `docs/interview-notes.md`: "In my project, I…".
 

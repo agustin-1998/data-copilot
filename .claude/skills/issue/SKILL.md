@@ -30,11 +30,11 @@ One issue is one small task that fits in one pull request, ideally a day of work
    ```
 
 3. Choose the label:
-   - `core`: the LangGraph graph, SQL validation, the semantic layer, the main FastAPI endpoint, the evals. The owner writes it.
+   - `core`: the LangGraph graph, SQL validation, the semantic layer, the main FastAPI endpoint, the evals. The owner designs and verifies it; Claude writes it, tests first.
    - `delegated`: everything else (scaffolding, Docker, UI, tests, CI, deployment, docs).
 4. For `delegated` work without a directive, ask the owner for it before going on.
 5. Show the draft and wait. Create nothing until the owner approves it.
 6. Once approved:
-   - Make sure the labels exist: `gh label create core --color B60205 --description "Written by the owner" 2>/dev/null || true` and the same for `delegated` (`--color 0E8A16 --description "Written by Claude or the owner's agents"`).
+   - Make sure the labels exist: `gh label create core --color B60205 --description "Designed and verified by the owner" 2>/dev/null || true` and the same for `delegated` (`--color 0E8A16 --description "Written by Claude or the owner's agents"`).
    - Create it: `gh issue create --title "..." --body "..." --label core` (or `delegated`).
 7. Report the issue number and the branch name to use: `feature/<issue-number>-<short-description>`. Create the branch when the work starts.

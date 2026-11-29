@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review a branch or files like a senior engineer, especially the owner's core code (LangGraph graph, SQL validation, semantic layer, main FastAPI endpoint, evals), for correctness, security, naming, trade-offs and whether the owner can explain it. Use when the owner says "review", "revisá", "/review", or asks for feedback on a branch or a file.
+description: Review a branch or files like a senior engineer, especially core code (LangGraph graph, SQL validation, semantic layer, main FastAPI endpoint, evals), for correctness, security, naming, trade-offs and whether the owner can explain it. Use when the owner says "review", "revisá", "/review", or asks for feedback on a branch or a file.
 ---
 
 # Review like a senior engineer
@@ -26,5 +26,5 @@ Scope: the current branch against `main` (`git diff main...HEAD`), or the files 
 
 ## Do not
 
-- Do not fix core code. Point to the problem. If the owner is stuck, give hints one level at a time: the idea, then pseudocode, then a fragment. Never the full solution unless the owner says "mostrame".
+- Do not go easy on code Claude wrote: review it as strictly as any other code. The owner decides which findings get fixed.
 - Do not review style the linter will catch.
