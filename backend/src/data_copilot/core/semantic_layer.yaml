@@ -1,0 +1,248 @@
+# Data Copilot semantic layer for the Olist dataset (ADR 0006).
+# Business definitions approved on 2026-11-29: see docs/data-profiling.md.
+# Columns are always written as table.column. Personal columns are marked
+# with `personal: true` and never reach the model (ADR 0005).
+
+reference_date: 2018-08-31
+
+tables:
+  - name: regions
+    description: Brazil's 27 states and the region each one belongs to.
+    columns:
+      - name: state_code
+        description: Two-letter state code, e.g. SP.
+      - name: state_name
+        description: State name, e.g. São Paulo.
+      - name: region
+        description: >-
+          One of North, Northeast, Center-West, Southeast, South. "Region" means the
+          customer's region (join through customers.customer_state). For the seller's
+          region, join through sellers.seller_state instead.
+
+  - name: customers
+    description: >-
+      The buyer of each order. Olist creates a new customer_id for every order, so
+      one real person can have several rows: count people with customer_unique_id.
+    columns:
+      - name: customer_id
+        description: Buyer of one order. Not a person.
+      - name: customer_unique_id
+        description: One real person. Use it to count customers.
+      - name: customer_zip_code_prefix
+        description: First five digits of the buyer's zip code.
+      - name: customer_city
+        description: Buyer's city.
+      - name: customer_state
+        description: Buyer's state code. Joins regions.state_code.
+      - name: customer_name
+        description: Synthetic full name.
+        personal: true
+      - name: customer_email
+        description: Synthetic email address.
+        personal: true
+      - name: customer_phone
+        description: Synthetic phone number.
+        personal: true
+
+  - name: sellers
+    description: The merchants that sell on the marketplace.
+    columns:
+      - name: seller_id
+        description: Seller identifier.
+      - name: seller_zip_code_prefix
+        description: First five digits of the seller's zip code.
+      - name: seller_city
+        description: Seller's city.
+      - name: seller_state
+        description: Seller's state code. Joins regions.state_code for the seller's region.
+
+  - name: products
+    description: Products sold on the marketplace.
+    columns:
+      - name: product_id
+        description: Product identifier.
+      - name: product_category_name
+        description: Category in English, e.g. health_beauty. Empty for 610 products (uncategorized).
+      - name: product_name_length
+        description: Number of characters in the product name.
+      - name: product_description_length
+        description: Number of characters in the product description.
+      - name: product_photos_qty
+        description: Number of photos.
+      - name: product_weight_g
+        description: Weight in grams.
+      - name: product_length_cm
+        description: Length in centimeters.
+      - name: product_height_cm
+        description: Height in centimeters.
+      - name: product_width_cm
+        description: Width in centimeters.
+
+  - name: orders
+    description: One row per order, from September 2016 to October 2018.
+    columns:
+      - name: order_id
+        description: Order identifier.
+      - name: customer_id
+        description: Buyer of this order. Joins customers.customer_id.
+      - name: order_status
+        description: >-
+          delivered, shipped, canceled, unavailable, invoiced, processing, created or
+          approved. Only delivered orders count as sales.
+      - name: order_purchase_timestamp
+        description: >-
+          When the order was placed. Dates every metric about orders. A month without
+          a year means the latest such month before the reference date.
+      - name: order_approved_at
+        description: When the payment was approved.
+      - name: order_delivered_carrier_date
+        description: When the order was handed to the carrier.
+      - name: order_delivered_customer_date
+        description: When the customer received the order.
+      - name: order_estimated_delivery_date
+        description: Delivery date promised to the customer.
+
+  - name: order_items
+    description: >-
+      Products in each order. There is no quantity column: every unit is its own row,
+      so the same product can appear several times in one order.
+    columns:
+      - name: order_id
+        description: Joins orders.order_id.
+      - name: order_item_id
+        description: Position of the unit in the order (1, 2, 3...).
+      - name: product_id
+        description: Joins products.product_id.
+      - name: seller_id
+        description: Joins sellers.seller_id.
+      - name: shipping_limit_date
+        description: Deadline for the seller to hand the unit to the carrier.
+      - name: price
+        description: Price of the unit, without freight.
+      - name: freight_value
+        description: Freight charged for the unit.
+
+  - name: order_payments
+    description: >-
+      Payments for each order. Amounts are per order, not per product, so never join
+      them with order_items to split by product or category: rows would repeat.
+    columns:
+      - name: order_id
+        description: Joins orders.order_id.
+      - name: payment_sequential
+        description: Position of the payment when an order is paid in several ways.
+      - name: payment_type
+        description: credit_card, boleto, voucher, debit_card or not_defined.
+      - name: payment_installments
+        description: Number of installments.
+      - name: payment_value
+        description: Amount paid, including freight and vouchers.
+
+  - name: order_reviews
+    description: Customer reviews. Some orders have more than one review.
+    columns:
+      - name: review_id
+        description: Review identifier. The same review_id can appear for several orders.
+      - name: order_id
+        description: Joins orders.order_id.
+      - name: review_score
+        description: Score from 1 to 5.
+      - name: review_creation_date
+        description: When the review survey was sent.
+      - name: review_answer_timestamp
+        description: When the customer answered it.
+
+relationships:
+  - column: orders.customer_id
+    references: customers.customer_id
+  - column: customers.customer_state
+    references: regions.state_code
+  - column: sellers.seller_state
+    references: regions.state_code
+  - column: order_items.order_id
+    references: orders.order_id
+  - column: order_items.product_id
+    references: products.product_id
+  - column: order_items.seller_id
+    references: sellers.seller_id
+  - column: order_payments.order_id
+    references: orders.order_id
+  - column: order_reviews.order_id
+    references: orders.order_id
+
+metrics:
+  - name: revenue
+    description: Money from products sold in delivered orders, without freight.
+    expression: SUM(order_items.price)
+    filters:
+      - "orders.order_status = 'delivered'"
+    time_column: orders.order_purchase_timestamp
+    dimensions:
+      - regions.region
+      - customers.customer_state
+      - products.product_category_name
+      - sellers.seller_state
+
+  - name: order_count
+    description: Number of delivered orders.
+    expression: COUNT(DISTINCT orders.order_id)
+    filters:
+      - "orders.order_status = 'delivered'"
+    time_column: orders.order_purchase_timestamp
+    dimensions:
+      - regions.region
+      - customers.customer_state
+
+  - name: customer_count
+    description: Number of real people with at least one delivered order.
+    expression: COUNT(DISTINCT customers.customer_unique_id)
+    filters:
+      - "orders.order_status = 'delivered'"
+    time_column: orders.order_purchase_timestamp
+    dimensions:
+      - regions.region
+      - customers.customer_state
+
+  - name: active_customers
+    description: Real people with a delivered order in the 90 days up to the reference date.
+    expression: COUNT(DISTINCT customers.customer_unique_id)
+    filters:
+      - "orders.order_status = 'delivered'"
+      - "orders.order_purchase_timestamp >= DATE '{reference_date}' - INTERVAL '90 days'"
+      - "orders.order_purchase_timestamp < DATE '{reference_date}' + INTERVAL '1 day'"
+    time_column: orders.order_purchase_timestamp
+    dimensions:
+      - regions.region
+      - customers.customer_state
+
+  - name: units_sold
+    description: Units sold in delivered orders. One row of order_items is one unit.
+    expression: COUNT(order_items.order_item_id)
+    filters:
+      - "orders.order_status = 'delivered'"
+    time_column: orders.order_purchase_timestamp
+    dimensions:
+      - products.product_category_name
+      - regions.region
+      - customers.customer_state
+      - sellers.seller_state
+
+  - name: average_order_value
+    description: Revenue divided by the number of delivered orders.
+    expression: SUM(order_items.price) / COUNT(DISTINCT orders.order_id)
+    filters:
+      - "orders.order_status = 'delivered'"
+    time_column: orders.order_purchase_timestamp
+    dimensions:
+      - regions.region
+      - customers.customer_state
+
+  - name: average_review_score
+    description: >-
+      Average score, one value per review. By category, join through order_items and
+      count each review once per category, because an order can have several units.
+    expression: AVG(order_reviews.review_score)
+    time_column: order_reviews.review_creation_date
+    dimensions:
+      - products.product_category_name
+      - regions.region
