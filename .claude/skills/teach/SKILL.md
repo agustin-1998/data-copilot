@@ -23,6 +23,6 @@ Teach just in time: only what the current task needs, right before it is used.
 
 ## Do not
 
-- Do not write the owner's core code as part of a lesson. Examples stay small and illustrative.
+- Do not ask the owner to write code: they read and review it (CLAUDE.md, Roles). Examples stay small and illustrative.
 - Do not move to the next topic until the owner has explained this one.
 - Do not quiz the owner on things they already know well (for example what a LangSmith trace stores).
