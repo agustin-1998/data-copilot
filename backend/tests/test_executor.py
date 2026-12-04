@@ -21,6 +21,8 @@ from data_copilot.core.executor import _read_only_transaction as read_only_trans
 from data_copilot.core.semantic import SEMANTIC_LAYER_PATH, load_semantic_layer
 from data_copilot.core.sql_validator import MAX_ROWS
 
+pytestmark = pytest.mark.usefixtures("olist_data")
+
 LAYER = load_semantic_layer(SEMANTIC_LAYER_PATH)
 
 OCTOBER_2017_REVENUE = """

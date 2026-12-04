@@ -10,6 +10,7 @@ from decimal import Decimal
 from functools import partial
 from typing import Any
 
+import pytest
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
@@ -18,6 +19,8 @@ from pydantic import Field
 from data_copilot.agent.graph import QUERY_FAILED, QUERY_TIMED_OUT, REJECTED_TWICE, build_graph
 from data_copilot.core.executor import QueryResult, run_query
 from data_copilot.core.semantic import SEMANTIC_LAYER_PATH, SemanticLayer, load_semantic_layer, render_for_model
+
+pytestmark = pytest.mark.usefixtures("olist_data")
 
 LAYER = load_semantic_layer(SEMANTIC_LAYER_PATH)
 
