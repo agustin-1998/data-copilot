@@ -9,8 +9,8 @@ cannot be skipped, whatever the model writes.
                  +- rejected -+         +-- database error --> END
                    (once; a second rejection goes to END)
 
-The model and the function that runs SQL are parameters: the web app passes a
-real model (issue #17), and the tests pass a scripted one.
+The model and the function that runs SQL are parameters: the web app passes
+build_llm() from llm.py (Groq, then Gemini), and the tests pass a scripted model.
 """
 
 import logging
@@ -19,8 +19,9 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 import psycopg
-from langchain_core.language_models import BaseChatModel
+from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import Runnable
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
@@ -49,6 +50,8 @@ Use only the query result you are given. Do not invent numbers."""
 CODE_BLOCK = re.compile(r"```(?:sql)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
 
 RunQuery = Callable[[str, SemanticLayer], QueryResult]
+# Messages in, one message out: a chat model, or one wrapped in retries and fallbacks.
+ChatModel = Runnable[LanguageModelInput, BaseMessage]
 
 
 class AgentState(TypedDict, total=False):
@@ -62,7 +65,7 @@ class AgentState(TypedDict, total=False):
     error: str  # set when the graph stops early; then there is no answer
 
 
-def build_graph(model: BaseChatModel, layer: SemanticLayer, run: RunQuery = run_query) -> CompiledStateGraph:
+def build_graph(model: ChatModel, layer: SemanticLayer, run: RunQuery = run_query) -> CompiledStateGraph:
     """Build the graph. The nodes are closures, so they share the model, the layer and run."""
     sql_instructions = SQL_INSTRUCTIONS + "\n\n" + render_for_model(layer)
 
