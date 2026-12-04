@@ -12,6 +12,9 @@ import pytest
 from data_copilot.core.semantic import SEMANTIC_LAYER_PATH, SemanticLayer, load_semantic_layer
 from data_copilot.core.sql_validator import MAX_ROWS, validate_sql
 
+# The LIMIT tests count real rows, so they need the data loaded.
+pytestmark = pytest.mark.usefixtures("olist_data")
+
 LAYER = load_semantic_layer(SEMANTIC_LAYER_PATH)
 PERSONAL_COLUMNS = ["customer_name", "customer_email", "customer_phone"]
 
