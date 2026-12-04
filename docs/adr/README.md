@@ -12,6 +12,7 @@ One page per decision, each with its trade-off. New records start from [0000-tem
 - [0006. Semantic layer format: YAML validated with Pydantic](0006-semantic-layer-yaml-and-pydantic.md)
 - [0007. SQL validation: parse the query with sqlglot and check the tree](0007-sql-validation-with-sqlglot.md)
 - [0008. Web app model: Groq's free tier with a Gemini fallback](0008-web-app-model-groq-with-gemini-fallback.md)
+- [0009. Model client: one OpenAI-compatible client for both providers](0009-model-client-one-openai-compatible-client.md)
 
 ## Pending
 

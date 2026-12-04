@@ -25,6 +25,15 @@ class Settings(BaseSettings):
     copilot_owner_password: SecretStr
     copilot_reader_password: SecretStr
 
+    # Web app model (ADRs 0008 and 0009). The keys are optional here, so the
+    # database tools and the tests run without them; build_llm() requires them.
+    groq_api_key: SecretStr | None = None
+    groq_model: str = "openai/gpt-oss-120b"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-3.1-flash-lite"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+
     def owner_url(self) -> URL:
         """Connection for migrations and the seed. The agent never uses it."""
         return self._url(OWNER_ROLE, self.copilot_owner_password)
