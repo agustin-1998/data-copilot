@@ -11,13 +11,13 @@ One page per decision, each with its trade-off. New records start from [0000-tem
 - [0005. Hiding personal data: column-level grants](0005-hide-personal-data-with-column-grants.md)
 - [0006. Semantic layer format: YAML validated with Pydantic](0006-semantic-layer-yaml-and-pydantic.md)
 - [0007. SQL validation: parse the query with sqlglot and check the tree](0007-sql-validation-with-sqlglot.md)
+- [0008. Web app model: Groq's free tier with a Gemini fallback](0008-web-app-model-groq-with-gemini-fallback.md)
 
 ## Pending
 
 Roughly in the order we need them:
 
-1. **Web app model provider.** Which free-tier model API the web app's LangGraph agent uses, and the fallback chain.
-2. **"Expensive query" for human approval.** What we measure and the threshold.
-3. **Cache for repeated questions.** Cache key, storage and invalidation.
-4. **Eval scoring.** How two result sets are compared (row order, rounding, column names).
-5. **Deployment.** Where the online demo runs. AWS is part of the practice stack.
+1. **"Expensive query" for human approval.** What we measure and the threshold.
+2. **Cache for repeated questions.** Cache key, storage and invalidation.
+3. **Eval scoring.** How two result sets are compared (row order, rounding, column names).
+4. **Deployment.** Where the online demo runs. AWS is part of the practice stack.
