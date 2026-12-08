@@ -77,10 +77,12 @@ def main() -> None:
     )
     failed = []
     crashed = 0
+    paused = 0
     models: Counter[str] = Counter()
     for row in rows:
         outputs = row["run"].outputs or {}
         crashed += agent_raised(outputs)
+        paused += bool(outputs.get("paused"))
         models.update(outputs.get("models", []))
         feedback = next(result for result in row["evaluation_results"]["results"] if result.key == "correct")
         if not feedback.score:
@@ -91,6 +93,8 @@ def main() -> None:
     print(f"Correct: {passed}/{len(rows)} ({passed / len(rows):.0%})")
     # Provider errors, such as a 429 from both models, score 0 too: count them apart from wrong answers.
     print(f"Crashed before answering: {crashed}")
+    # A pause scores 0 too (ADR 0011): a gold-like question should never cost that much, so each one is worth a look.
+    print(f"Paused for approval: {paused}")
     print("Answers by model: " + ", ".join(f"{model} {count}" for model, count in models.most_common()))
     if failed:
         print("\nFailed:")
