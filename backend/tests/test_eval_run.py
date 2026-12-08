@@ -3,6 +3,9 @@
 Written before the implementation: data_copilot.evals.run must make these pass.
 No network and no database: a fake LangSmith client, a fake agent graph and a
 fake run_query stand in for the real ones.
+
+Issue #24: the agent pauses expensive queries for a human (ADR 0011). The evals
+never approve one: a paused question scores 0 and its SQL does not run again.
 """
 
 from collections.abc import Callable
@@ -12,12 +15,23 @@ from typing import Any
 from uuid import UUID
 
 import psycopg
+import pytest
+from langgraph.types import Interrupt
 
 from data_copilot.agent.graph import QUERY_FAILED, QUERY_TIMED_OUT, REJECTED_TWICE
 from data_copilot.core.executor import QueryResult
-from data_copilot.core.semantic import SEMANTIC_LAYER_PATH, SemanticLayer, load_semantic_layer
+from data_copilot.core.semantic import (
+    SEMANTIC_LAYER_PATH,
+    SemanticLayer,
+    load_semantic_layer,
+)
 from data_copilot.evals.cases import EvalCase
-from data_copilot.evals.run import dataset_examples, make_correct, make_target, sync_dataset
+from data_copilot.evals.run import (
+    dataset_examples,
+    make_correct,
+    make_target,
+    sync_dataset,
+)
 
 LAYER = load_semantic_layer(SEMANTIC_LAYER_PATH)
 
@@ -122,14 +136,20 @@ def test_a_sync_updates_known_examples_creates_new_ones_and_deletes_removed_ones
 
 
 class FakeGraph:
-    """Returns a fixed final state and reports one model call, as the real models do."""
+    """Returns a fixed final state and reports one model call, as the real models do.
+
+    It records every call, so a test can check the thread of each question and
+    that nothing resumes a paused one.
+    """
 
     def __init__(self, state: dict, model: str = "gemini-2.5-flash") -> None:
         self.state = state
         self.model = model
         self.question = ""
+        self.calls: list[tuple[Any, dict]] = []
 
     def invoke(self, state: dict, config: dict) -> dict:
+        self.calls.append((state, config))
         self.question = state["question"]
         usage = config["callbacks"][0]
         usage.usage_metadata[self.model] = {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2}
@@ -143,6 +163,7 @@ def test_the_target_asks_the_agent_and_returns_its_sql_answer_and_models() -> No
             "columns": ["revenue"],
             "rows": [(Decimal("648247.65"),)],
             "answer": "We made 648,247.65.",
+            "cost": 25000.0,
         }
     )
 
@@ -155,6 +176,8 @@ def test_the_target_asks_the_agent_and_returns_its_sql_answer_and_models() -> No
         "error": "",
         "answer": "We made 648,247.65.",
         "models": ["gemini-2.5-flash"],
+        "cost": 25000.0,
+        "paused": False,
     }
 
 
@@ -165,6 +188,34 @@ def test_the_target_returns_the_error_when_the_agent_stops_early() -> None:
 
     assert outputs["error"] == REJECTED_TWICE
     assert outputs["answer"] == ""
+
+
+def test_the_target_asks_each_question_on_its_own_thread() -> None:
+    # The graph keeps its state in a checkpointer: a shared thread would mix two questions.
+    graph = FakeGraph({"sql": "SELECT agent LIMIT 1000", "answer": "We made 648,247.65."})
+    target = make_target(graph)
+
+    target({"question": "How much revenue did we make in October 2017?"})
+    target({"question": "How much revenue did we make in October 2017?"})
+
+    first, second = (config["configurable"]["thread_id"] for _, config in graph.calls)
+    assert first
+    assert first != second
+
+
+def test_the_target_reports_a_pause_and_never_resumes() -> None:
+    sql = "SELECT COUNT(*) AS pairs FROM orders AS a, order_items AS b LIMIT 1000"
+    cost = 98848868.74
+    graph = FakeGraph({"sql": sql, "cost": cost, "__interrupt__": [Interrupt(value={"sql": sql, "cost": cost})]})
+
+    outputs = make_target(graph)({"question": "How many order and item pairs are there?"})
+
+    assert outputs["paused"] is True
+    assert outputs["sql"] == sql
+    assert outputs["cost"] == cost
+    assert outputs["error"] == ""
+    assert outputs["answer"] == ""
+    assert len(graph.calls) == 1  # one invoke: nothing approves the query
 
 
 # --- The evaluator: correct ----------------------------------------------------
@@ -183,8 +234,8 @@ def fake_run(results: dict[str, QueryResult]) -> tuple[Callable[[str, SemanticLa
     return run, calls
 
 
-def agent_outputs(sql: str = "SELECT agent", error: str = "") -> dict:
-    return {"sql": sql, "error": error, "answer": "", "models": ["gemini-2.5-flash"]}
+def agent_outputs(sql: str = "SELECT agent", error: str = "", paused: bool = False) -> dict:
+    return {"sql": sql, "error": error, "answer": "", "models": ["gemini-2.5-flash"], "cost": 25000.0, "paused": paused}
 
 
 def test_a_right_answer_scores_1() -> None:
@@ -280,3 +331,15 @@ def test_a_rejection_case_scores_0_when_the_query_fails_for_another_reason() -> 
     )
 
     assert feedback["score"] == 0
+
+
+@pytest.mark.parametrize("case", [REVENUE, EMAILS], ids=lambda case: case.id)
+def test_a_paused_question_scores_0_and_runs_no_sql(case: EvalCase) -> None:
+    # Every gold query costs at most the threshold: a pause means the agent wrote a heavier query than needed.
+    run, calls = fake_run({})
+
+    feedback = make_correct(LAYER, run=run)(outputs=agent_outputs(paused=True), reference_outputs=reference(case))
+
+    assert feedback["score"] == 0
+    assert "paused for approval" in feedback["comment"]
+    assert calls == []
