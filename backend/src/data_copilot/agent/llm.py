@@ -32,6 +32,7 @@ from data_copilot.config import Settings
 
 logger = logging.getLogger(__name__)
 
+CLOSED_PORT = "http://127.0.0.1:9/v1"  # nothing listens there: the connection is refused at once
 TIMEOUT_S = 20
 ATTEMPTS = 2  # the first call and one retry
 RETRY_WAIT_S = 1.0  # the wait before the retry; jitter adds a random part up to the same again
@@ -76,6 +77,16 @@ def build_llm(
     )
     # Any provider error moves to Gemini; a bug in our own code (a TypeError, say) does not.
     return groq_logged.with_fallbacks([gemini_logged], exceptions_to_handle=(openai.APIError,))
+
+
+def with_groq_down(settings: Settings) -> Settings:
+    """Point Groq at a closed local port, so every call fails at once and Gemini answers.
+
+    The `--groq-down` flag of the command-line tools: the only way to check Gemini's
+    key, model and endpoint before Groq really fails. The request never leaves the
+    machine, so it needs no Groq key.
+    """
+    return settings.model_copy(update={"groq_base_url": CLOSED_PORT, "groq_api_key": SecretStr("unused")})
 
 
 def _chat_model(
