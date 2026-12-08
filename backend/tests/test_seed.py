@@ -82,6 +82,17 @@ def test_review_comments_are_not_stored(owner: psycopg.Connection) -> None:
     assert "review_comment_message" not in columns
 
 
+def test_the_seed_refreshes_the_planner_statistics(owner: psycopg.Connection) -> None:
+    # Without them, EXPLAIN on a new database puts normal questions above the approval threshold (ADR 0011).
+    [(started,)] = owner.execute("SELECT now()").fetchall()
+    seed.main()
+    stale = owner.execute(
+        "SELECT relname FROM pg_stat_user_tables WHERE relname = ANY(%s) AND (last_analyze IS NULL OR last_analyze < %s)",
+        (list(seed.TABLES), started),
+    ).fetchall()
+    assert stale == []
+
+
 def test_a_file_with_the_wrong_checksum_is_rejected(tmp_path: Path) -> None:
     tampered = tmp_path / "dataset.zip"
     tampered.write_bytes(b"not the olist dataset")
