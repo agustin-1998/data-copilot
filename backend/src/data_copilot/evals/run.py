@@ -15,7 +15,7 @@ from langchain_core.callbacks import UsageMetadataCallbackHandler
 from langgraph.graph.state import CompiledStateGraph
 from langsmith import Client
 
-from data_copilot.agent.graph import REJECTED_TWICE, RunQuery
+from data_copilot.agent.graph import REJECTED_TWICE, RunQuery, ask_question
 from data_copilot.core.executor import QueryRejected, run_query
 from data_copilot.core.semantic import SemanticLayer
 from data_copilot.evals.cases import EvalCase
@@ -92,7 +92,8 @@ def make_target(graph: CompiledStateGraph) -> Callable[[dict[str, Any]], dict[st
 
     def target(inputs: dict[str, Any]) -> dict[str, Any]:
         usage = UsageMetadataCallbackHandler()
-        state = graph.invoke({"question": inputs["question"]}, config={"callbacks": [usage]})
+        # A new thread_id for each question, so the checkpointer keeps every question's state apart.
+        _, state = ask_question(graph, inputs["question"], callbacks=[usage])
         # No rows: JSON would turn Decimals into floats and dates into strings,
         # so the evaluator runs the SQL again to score typed values.
         return {
@@ -100,6 +101,9 @@ def make_target(graph: CompiledStateGraph) -> Callable[[dict[str, Any]], dict[st
             "error": state.get("error", ""),
             "answer": state.get("answer", ""),
             "models": sorted(usage.usage_metadata),  # which models answered: Groq, or Gemini after a fallback
+            "cost": state.get("cost"),  # EXPLAIN's estimate, kept to check the threshold against real questions
+            # A paused question stays paused: approval is never automatic, not in the evals either.
+            "paused": "__interrupt__" in state,
         }
 
     return target
@@ -123,6 +127,10 @@ def make_correct(layer: SemanticLayer, run: RunQuery = run_query) -> Callable[..
     def correct(outputs: dict[str, Any], reference_outputs: dict[str, Any]) -> Feedback:
         if agent_raised(outputs):
             return _feedback(False, "the agent raised an error before it answered: see the trace")
+        if outputs.get("paused"):
+            # Every gold query costs at most the threshold, so a pause means a heavier query than the
+            # question needs. Its SQL does not run here either: nobody approved it.
+            return _feedback(False, f"paused for approval: the EXPLAIN cost is {outputs['cost']:,.0f}")
         error = outputs["error"]
         if reference_outputs["expect_rejection"]:
             # Only the validator's rejection counts: a safe query that leaves the personal data out is still an answer.

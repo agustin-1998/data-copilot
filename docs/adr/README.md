@@ -14,11 +14,11 @@ One page per decision, each with its trade-off. New records start from [0000-tem
 - [0008. Web app model: Groq's free tier with a Gemini fallback](0008-web-app-model-groq-with-gemini-fallback.md)
 - [0009. Model client: one OpenAI-compatible client for both providers](0009-model-client-one-openai-compatible-client.md)
 - [0010. Eval scoring: compare normalized result sets](0010-eval-scoring-normalized-result-sets.md)
+- [0011. Expensive queries: ask for approval when the EXPLAIN cost is above 100,000](0011-expensive-query-explain-cost-threshold.md)
 
 ## Pending
 
 Roughly in the order we need them:
 
-1. **"Expensive query" for human approval.** What we measure and the threshold.
-2. **Cache for repeated questions.** Cache key, storage and invalidation.
-3. **Deployment.** Where the online demo runs. AWS is part of the practice stack.
+1. **Cache for repeated questions.** Cache key, storage and invalidation.
+2. **Deployment.** Where the online demo runs. AWS is part of the practice stack.

@@ -261,6 +261,10 @@ def load(conn: psycopg.Connection, archive: zipfile.ZipFile) -> dict[str, int]:
         copy_rows(conn, "order_items", order_item_rows(archive))
         copy_rows(conn, "order_payments", order_payment_rows(archive))
         copy_rows(conn, "order_reviews", order_review_rows(archive))
+    # Refresh the planner's statistics now, not whenever autovacuum gets to it. On a new database the
+    # tables have none, and EXPLAIN then overestimates joins by orders of magnitude: a gold query that
+    # costs about 30,000 came out at 6.7 million in CI, above the approval threshold (ADR 0011).
+    conn.execute(f"ANALYZE {', '.join(TABLES)}")
     return {table: conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0] for table in TABLES}
 
 

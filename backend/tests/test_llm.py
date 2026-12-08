@@ -15,7 +15,7 @@ than a test expects.
 import json
 import time
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx2
 import openai
@@ -245,7 +245,8 @@ def test_the_graph_runs_on_the_model_client() -> None:
     llm = build_llm(SETTINGS, http_client=fake.client(), retry_wait_s=0)
     graph = build_graph(llm, load_semantic_layer(SEMANTIC_LAYER_PATH))
 
-    result = graph.invoke({"question": QUESTION})
+    # The graph has a checkpointer (ADR 0011), so every run needs its own thread_id.
+    result = graph.invoke({"question": QUESTION}, config={"configurable": {"thread_id": str(uuid4())}})
 
     assert result["answer"] == "We have 99,441 orders."
     assert fake.hosts == [GROQ, GROQ]

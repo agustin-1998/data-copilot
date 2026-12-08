@@ -2,11 +2,33 @@
 
 ## Current state
 
-- Evals run end to end: 15 business questions with gold queries, scored by result set (ADR 0010) as a LangSmith experiment. First score on Gemini: 20/30 (67%). 262 tests green.
-- Behind: the hard eval cases (about 50 questions in total was the plan), the Groq smoke test and the agent fixes the first run found.
-- Next (Dec 9 to Dec 11): the FastAPI endpoint under `/v1` with human approval, the Next.js UI, deployment and the published demo on Dec 11.
+- Human approval works in the agent: [ADR 0011](adr/0011-expensive-query-explain-cost-threshold.md) pauses any query whose `EXPLAIN` cost is above 100,000, and [#24](https://github.com/agustin-1998/data-copilot/issues/24) is implemented on `feature/24-expensive-query-approval`, with its pull request open. Evals: 20/30 (67%) on Gemini.
+- Behind: the hard eval cases, the Groq smoke test and the agent fixes the first run found.
+- Next (Dec 9 to Dec 11): merge #24, then the FastAPI endpoint under `/v1` with approval, the Next.js UI, deployment and the published demo on Dec 11.
 
 ## Log
+
+### 2026-12-08, second session
+
+**Done**
+
+- [PR #23](https://github.com/agustin-1998/data-copilot/pull/23) merged: the eval run ([#22](https://github.com/agustin-1998/data-copilot/issues/22)).
+- [ADR 0011](adr/0011-expensive-query-explain-cost-threshold.md): a query whose `EXPLAIN` total cost is above 100,000 waits for human approval. Measured as the reader role: the gold queries cost 7,068 to 30,424; a self-join on sellers 335,012 (1.1 s); two runaway joins 57 and 99 million (cancelled by the 5-second timeout).
+- [#24](https://github.com/agustin-1998/data-copilot/issues/24): the pause in the agent graph. New `estimate` and `approval` steps, LangGraph `interrupt()` with an in-memory checkpointer; a paused question scores 0 in the evals and never resumes; the CLI asks y/n. Tests first, then the implementation: 299 tests pass.
+- The review found two holes, both reproduced: a reused `thread_id` carries the last question's error into the next one, and a resume with `Command(update=...)` can swap the SQL after the approval. Fixed with two entry points: `ask_question` makes a new `thread_id` per question, and `resume_question` takes only a yes or a no.
+- Topics studied: `EXPLAIN` and planner cost (estimated work, not time); LangGraph `interrupt()`, checkpointers and `thread_id`; `InMemorySaver` versus a Postgres checkpointer.
+
+**Pending**
+
+- Merge the [#24](https://github.com/agustin-1998/data-copilot/issues/24) pull request.
+- The FastAPI `/v1` endpoint with approval (streaming, a deadline per question, a daily limit per visitor), the Next.js UI and deployment. The endpoint calls only `ask_question` and `resume_question`, never `graph.invoke`.
+- Review nits left for later: rename the state's `cost` to `explain_cost` (it clashes with cost per question in the dashboard), `InMemorySaver` keeps every question's rows in memory forever (a TTL or a shared checkpointer at deployment), and two database connections per question.
+- Carried over: the fixes from the first eval run, the `TracerException` noise, the hard eval cases and the official score, the Groq smoke test, and the ADRs for the cache and deployment.
+
+**Blockers**
+
+- Still no Groq key.
+- Schedule: the API, the UI and deployment have not started, and the demo is on Fri Dec 11.
 
 ### 2026-12-07 to 2026-12-08
 
