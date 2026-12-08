@@ -18,16 +18,14 @@ import argparse
 import logging
 
 from langchain_core.callbacks import UsageMetadataCallbackHandler
-from pydantic import SecretStr
 
 from data_copilot.agent.graph import build_graph
-from data_copilot.agent.llm import build_llm
+from data_copilot.agent.llm import build_llm, with_groq_down
 from data_copilot.config import get_settings
 from data_copilot.core.semantic import SEMANTIC_LAYER_PATH, load_semantic_layer
 
 DEFAULT_QUESTION = "How much did we sell in October 2017?"
 ROWS_SHOWN = 10
-CLOSED_PORT = "http://127.0.0.1:9/v1"  # nothing listens there: the connection is refused at once
 
 
 def main() -> None:
@@ -40,7 +38,7 @@ def main() -> None:
     question = " ".join(args.question) or DEFAULT_QUESTION
     settings = get_settings()
     if args.groq_down:
-        settings = settings.model_copy(update={"groq_base_url": CLOSED_PORT, "groq_api_key": SecretStr("unused")})
+        settings = with_groq_down(settings)
     graph = build_graph(build_llm(settings), load_semantic_layer(SEMANTIC_LAYER_PATH))
     usage = UsageMetadataCallbackHandler()
     result = graph.invoke({"question": question}, config={"callbacks": [usage]})
