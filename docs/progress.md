@@ -2,11 +2,35 @@
 
 ## Current state
 
-- Week 1's core is on `main`: personal columns closed to the reader, the semantic layer, the sqlglot validator, the read-only executor, the LangGraph agent and the Groq/Gemini client with retry and fallback. 198 tests green.
-- Behind: the 50 eval questions (planned for week 1) and the smoke test with a real Groq key.
-- Next (week 2, Dec 7 to Dec 11): evals, the FastAPI endpoint with human approval, the Next.js UI, deployment and the published demo on Dec 11.
+- Evals run end to end: 15 business questions with gold queries, scored by result set (ADR 0010) as a LangSmith experiment. First score on Gemini: 20/30 (67%). 262 tests green.
+- Behind: the hard eval cases (about 50 questions in total was the plan), the Groq smoke test and the agent fixes the first run found.
+- Next (Dec 9 to Dec 11): the FastAPI endpoint under `/v1` with human approval, the Next.js UI, deployment and the published demo on Dec 11.
 
 ## Log
+
+### 2026-12-07 to 2026-12-08
+
+**Done**
+
+- [ADR 0010](adr/0010-eval-scoring-normalized-result-sets.md): evals score execution accuracy on normalized result sets: column names ignored, extra columns allowed, rows as a multiset unless the case is ordered, numbers rounded to two decimals.
+- [#20](https://github.com/agustin-1998/data-copilot/issues/20): the scoring function and the 15 business questions with gold queries, in English and Spanish, one of them a rejection case ([PR #21](https://github.com/agustin-1998/data-copilot/pull/21)).
+- [#22](https://github.com/agustin-1998/data-copilot/issues/22): `python -m data_copilot.evals` syncs the cases into a LangSmith dataset (30 examples with stable ids), runs the agent one question at a time and scores it with a `correct` evaluator ([PR #23](https://github.com/agustin-1998/data-copilot/pull/23), open).
+- First score on Gemini (`--groq-down`): 20/30 (67%). Failures: one 429, a join fan-out (`lowest_rated_categories`), "last month" read as July instead of August 2018, a state name instead of its code, two rows instead of one row with two columns, and a safe answer without emails where the case expects a rejection.
+- Gemini's free tier rejected 17 of 30 questions with a 429 at full speed; a 10-second pause before each question cut that to one.
+- Topics studied: execution accuracy, lists, multisets and sets; LangSmith datasets, examples, evaluators and experiments; comparing experiments to catch regressions.
+
+**Pending**
+
+- Merge [PR #23](https://github.com/agustin-1998/data-copilot/pull/23).
+- Decide the fixes from the first run: the "last month" definition (semantic layer or gold), the fan-out on reviews, state code versus name, the two-period comparison shape, and whether a safe answer to a personal-data question needs its own evaluator.
+- `TracerException('No indexed run ID …')` warnings on every model call during evals: the traces are complete, but the noise hides real errors.
+- The hard eval cases and the official score.
+- Smoke test with a real Groq key.
+- ADRs: "expensive query" for human approval, cache for repeated questions (may move to week 3), deployment.
+
+**Blockers**
+
+- Still no Groq key (the console login fails), so every eval run goes through Gemini, which takes about ten minutes with the pause.
 
 ### 2026-12-04
 
