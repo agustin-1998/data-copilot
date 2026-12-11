@@ -125,6 +125,7 @@ From `backend/`:
 - Load the Olist data (downloads it the first time, about 45 MB): `uv run python -m data_copilot.seed`
 - Run the tests (the database must be running; they also reload the data): `uv run pytest`
 - Ask one question with the real models (needs the keys in `.env`; spends free-tier quota): `uv run --env-file ../.env python -m data_copilot.agent "How much did we sell in October 2017?"`
+- Run the API on http://localhost:8000 (needs both model keys in `.env`; one worker only, because paused questions live in memory): `uv run --env-file ../.env uvicorn data_copilot.api.app:create_app --factory`
 - Run the evals as a LangSmith experiment (needs the keys in `.env` and the database; spends free-tier quota; add `--groq-down` to test Gemini): `uv run --env-file ../.env python -m data_copilot.evals`
 
 Lint and the web app are added when they exist.

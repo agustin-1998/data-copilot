@@ -27,6 +27,11 @@ two entry points below, never graph.invoke:
 InMemorySaver keeps that state in this process only: a restart forgets paused
 questions. A shared checkpointer comes with the deployment.
 
+Two approvals of the same pause can arrive together (a double click). Only one
+resumes it: resume_question checks the pause and claims the thread_id under one
+lock. The claim lives in this process, like InMemorySaver: with a shared
+checkpointer and several processes, the claim must move to the database too.
+
 The model and the functions that reach the database are parameters: the web app
 passes build_llm() from llm.py (Groq, then Gemini), and the tests pass a scripted
 model and fakes.
@@ -34,6 +39,7 @@ model and fakes.
 
 import logging
 import re
+import threading
 from collections.abc import Callable
 from typing import Any, TypedDict
 from uuid import uuid4
@@ -70,6 +76,10 @@ Reply with the SQL only, without explanations."""
 ANSWER_INSTRUCTIONS = """You answer the user's question in one or two short sentences.
 Use only the query result you are given. Do not invent numbers."""
 
+# Threads resuming right now, so a second approval of the same pause cannot also run the query.
+_resuming: set[str] = set()
+_resuming_lock = threading.Lock()
+
 # Models often wrap SQL in a markdown block, sometimes after a sentence: ```sql ... ```
 CODE_BLOCK = re.compile(r"```(?:sql)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
 
@@ -77,6 +87,14 @@ RunQuery = Callable[[str, SemanticLayer], QueryResult]
 EstimateCost = Callable[[str, SemanticLayer], float]
 # Messages in, one message out: a chat model, or one wrapped in retries and fallbacks.
 ChatModel = Runnable[LanguageModelInput, BaseMessage]
+
+
+class NoPausedQuestion(ValueError):
+    """resume_question got a thread_id with no question waiting for approval.
+
+    Its own class, so a caller can catch exactly this: a plain ValueError could
+    also come from a bug deep inside the graph.
+    """
 
 
 class AgentState(TypedDict, total=False):
@@ -199,12 +217,23 @@ def ask_question(
 def resume_question(
     graph: CompiledStateGraph, thread_id: str, approved: bool, *, callbacks: Callbacks = None
 ) -> dict[str, Any]:
-    """Continue a paused question with the human's answer: True runs the query, anything else does not."""
+    """Continue a paused question with the human's answer: True runs the query, anything else does not.
+
+    Raises NoPausedQuestion when the thread has no question waiting for approval.
+    """
     config = _thread_config(thread_id, callbacks)
-    # An unknown id, or one whose question already finished: for example, a restart forgot the pause.
-    if graph.get_state(config).next != ("approval",):
-        raise ValueError(f"There is no paused question for thread_id {thread_id}.")
-    return graph.invoke(Command(resume=approved), config)
+    # Check and claim under one lock: otherwise two approvals both see the pause and both run the query.
+    # The lock covers only the check, not the query, so approvals of other questions do not wait for it.
+    with _resuming_lock:
+        # An unknown id, one whose question already finished (a restart forgot the pause), or one being resumed.
+        if thread_id in _resuming or graph.get_state(config).next != ("approval",):
+            raise NoPausedQuestion(f"There is no paused question for thread_id {thread_id}.")
+        _resuming.add(thread_id)
+    try:
+        return graph.invoke(Command(resume=approved), config)
+    finally:
+        with _resuming_lock:
+            _resuming.discard(thread_id)
 
 
 def _thread_config(thread_id: str, callbacks: Callbacks) -> RunnableConfig:
