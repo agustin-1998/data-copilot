@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.1-flash-lite"
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
 
+    # The web app's origin: the only one CORS lets call the API (issue #26).
+    web_app_origin: str = "http://localhost:3000"
+
     def owner_url(self) -> URL:
         """Connection for migrations and the seed. The agent never uses it."""
         return self._url(OWNER_ROLE, self.copilot_owner_password)
