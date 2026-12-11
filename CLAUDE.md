@@ -128,7 +128,14 @@ From `backend/`:
 - Run the API on http://localhost:8000 (needs both model keys in `.env`; one worker only, because paused questions live in memory): `uv run --env-file ../.env uvicorn data_copilot.api.app:create_app --factory`
 - Run the evals as a LangSmith experiment (needs the keys in `.env` and the database; spends free-tier quota; add `--groq-down` to test Gemini): `uv run --env-file ../.env python -m data_copilot.evals`
 
-Lint and the web app are added when they exist.
+From `web/`:
+
+- Install dependencies: `pnpm install`
+- Run the web app on http://localhost:3000 (the API must be running; copy `.env.example` to `.env.local` to point at another API): `pnpm dev`
+- Lint, type check and test (no backend needed): `pnpm lint`, `pnpm typecheck`, `pnpm test`
+- Add a shadcn/ui component (copies its code into `components/ui/`): `pnpm dlx shadcn@latest add <name>`
+
+Backend lint is added when it exists.
 
 ## Skills
 
