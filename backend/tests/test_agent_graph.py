@@ -13,24 +13,24 @@ starts every question on a new thread_id, and resume_question continues a paused
 one with a yes or a no.
 """
 
+import threading
+from contextlib import suppress
 from decimal import Decimal
 from functools import partial
 from typing import Any
 from uuid import uuid4
 
 import pytest
-from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
+from fakes import ScriptedModel
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import StateSnapshot
-from pydantic import Field
 
 from data_copilot.agent.graph import (
     QUERY_FAILED,
     QUERY_NOT_APPROVED,
     QUERY_TIMED_OUT,
     REJECTED_TWICE,
+    NoPausedQuestion,
     ask_question,
     build_graph,
     resume_question,
@@ -65,26 +65,6 @@ ANSWER = "We sold 648,247.65 in October 2017."
 
 # Every order paired with every item: about 11 billion rows, so it never finishes in time.
 SLOW_QUERY = "SELECT COUNT(*) AS pairs FROM orders AS a, order_items AS b"
-
-
-class ScriptedModel(BaseChatModel):
-    """A fake chat model: returns the scripted replies in order and records each prompt."""
-
-    replies: list[str]
-    prompts: list[str] = Field(default_factory=list)
-
-    @property
-    def _llm_type(self) -> str:
-        return "scripted"
-
-    def _generate(
-        self, messages: list[BaseMessage], stop: Any = None, run_manager: Any = None, **kwargs: Any
-    ) -> ChatResult:
-        self.prompts.append("\n".join(message.text for message in messages))
-        if len(self.prompts) > len(self.replies):
-            raise AssertionError("the model was called more times than the test expected")
-        reply = AIMessage(content=self.replies[len(self.prompts) - 1])
-        return ChatResult(generations=[ChatGeneration(message=reply)])
 
 
 class RunSpy:
@@ -359,3 +339,37 @@ def test_resume_question_needs_a_paused_question(answered: bool) -> None:
         resume_question(graph, thread_id, True)
 
     assert len(spy.calls) == calls_before
+
+
+def test_two_approvals_at_once_run_the_query_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A double click on "Approve": two approvals of the same pause arrive together.
+    # Only one may resume it; otherwise the expensive query runs twice.
+    spy = RunSpy()
+    graph, thread_id, _, model = pause([REVENUE_SQL, ANSWER], run=spy, estimate=expensive)
+    together = threading.Barrier(2, timeout=0.5)
+    get_state = graph.get_state
+
+    def read_together(config: Any, **kwargs: Any) -> StateSnapshot:
+        # Both approvals read the pause at the same moment, if nothing stops them.
+        with suppress(threading.BrokenBarrierError):
+            together.wait()
+        return get_state(config, **kwargs)
+
+    monkeypatch.setattr(graph, "get_state", read_together)
+    outcomes: list[str] = []
+
+    def approve() -> None:
+        try:
+            outcomes.append(resume_question(graph, thread_id, True)["answer"])
+        except NoPausedQuestion:
+            outcomes.append("no pause")
+
+    clicks = [threading.Thread(target=approve) for _ in range(2)]
+    for click in clicks:
+        click.start()
+    for click in clicks:
+        click.join()
+
+    assert sorted(outcomes) == sorted([ANSWER, "no pause"])
+    assert len(spy.calls) == 1
+    assert len(model.prompts) == 2  # the SQL and one answer
