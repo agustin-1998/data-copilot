@@ -146,6 +146,35 @@ describe("asking", () => {
     expect(await screen.findByText(MESSAGES.unavailable)).toBeInTheDocument();
   });
 
+  it("says the daily limit is reached (429)", async () => {
+    fetchMock.mockResolvedValueOnce(json({ detail: "You reached today's limit of questions." }, 429));
+
+    await ask();
+
+    expect(await screen.findByText(MESSAGES.limitReached)).toBeInTheDocument();
+  });
+
+  it("says the question took too long when the API gives up on it (504)", async () => {
+    fetchMock.mockResolvedValueOnce(json({ detail: "The question took too long." }, 504));
+
+    await ask();
+
+    expect(await screen.findByText(MESSAGES.tooSlow)).toBeInTheDocument();
+  });
+
+  it("gives up after 100 seconds and says the question took too long", async () => {
+    // The API's own deadline is 90 seconds; this one covers a request that never comes back.
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    fetchMock.mockRejectedValueOnce(new DOMException("The operation timed out.", "TimeoutError"));
+
+    await ask();
+
+    expect(await screen.findByText(MESSAGES.tooSlow)).toBeInTheDocument();
+    expect(timeout).toHaveBeenCalledWith(100_000);
+    expect(fetchMock.mock.calls[0][1]?.signal).toBe(timeout.mock.results[0].value);
+    timeout.mockRestore();
+  });
+
   it("shows a message instead of crashing when the API cannot be reached", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
@@ -207,6 +236,19 @@ describe("approving an expensive query", () => {
     await user.click(await screen.findByRole("button", { name: "Approve" }));
 
     expect(await screen.findByText(MESSAGES.notWaiting)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  });
+
+  it("drops the approval buttons when the approval took too long (504)", async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(PAUSED))
+      .mockResolvedValueOnce(json({ detail: "The question took too long." }, 504));
+
+    const user = await ask();
+    await user.click(await screen.findByRole("button", { name: "Approve" }));
+
+    expect(await screen.findByText(MESSAGES.tooSlow)).toBeInTheDocument();
+    // The API ends the pause when the approval starts, so a second Approve could only get 404.
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
   });
 
