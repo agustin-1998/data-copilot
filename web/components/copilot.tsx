@@ -26,9 +26,10 @@ export function Copilot() {
       setReply(await request());
     } catch (caught) {
       const failure = caught instanceof ApiError ? caught : new ApiError("generic");
-      // Only a 404 says the pause is gone. After any other error the question may still be
-      // waiting (the request may never have reached the API), so the buttons stay for a retry.
-      if (failure.kind === "notWaiting") setReply(null);
+      // A 404 says the pause is gone, and so does a timeout: the API ends the pause when the
+      // approval starts. After any other error the question may still be waiting (the request
+      // may never have reached the API), so the buttons stay for a retry.
+      if (failure.kind === "notWaiting" || failure.kind === "tooSlow") setReply(null);
       setError(failure.message);
     } finally {
       setBusy(false);

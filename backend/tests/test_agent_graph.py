@@ -326,6 +326,18 @@ def test_each_question_gets_its_own_thread() -> None:
     assert "DELETE" not in model.prompts[2]  # the second question's prompt has nothing of the first one
 
 
+def test_a_question_that_fails_leaves_nothing_in_the_checkpointer() -> None:
+    # The caller never gets the thread_id of a question that raised, so only
+    # ask_question can delete what it left behind (issue #30).
+    model = ScriptedModel(replies=[])  # fails on the first call, like a provider that is down
+    graph = build_graph(model, LAYER)
+
+    with pytest.raises(AssertionError):
+        ask_question(graph, QUESTION)
+
+    assert list(graph.checkpointer.list(None)) == []
+
+
 @pytest.mark.parametrize("answered", [False, True], ids=["unknown_thread", "answered_question"])
 def test_resume_question_needs_a_paused_question(answered: bool) -> None:
     # For example after a restart: InMemorySaver has forgotten the pause, so say so instead of starting over.

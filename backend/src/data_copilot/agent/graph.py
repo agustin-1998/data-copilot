@@ -19,7 +19,8 @@ The graph keeps its state in a checkpointer, under a thread_id. Callers use the
 two entry points below, never graph.invoke:
 
 - ask_question makes a new thread_id for every question. On a reused thread a
-  question would inherit the last one's error, reason and attempts.
+  question would inherit the last one's error, reason and attempts. If the
+  question raises, ask_question deletes its thread: the caller never got the id.
 - resume_question takes only a yes or a no, so the SQL that runs is the one in
   the checkpointer, the one the human saw. invoke(Command(update=...)) could
   swap it after the approval.
@@ -211,7 +212,13 @@ def ask_question(
     cost: pass the id and the human's answer to resume_question.
     """
     thread_id = str(uuid4())
-    return thread_id, graph.invoke({"question": question}, _thread_config(thread_id, callbacks))
+    try:
+        return thread_id, graph.invoke({"question": question}, _thread_config(thread_id, callbacks))
+    except Exception:
+        # The caller never gets this thread_id, so nobody else could delete what the
+        # question left in the checkpointer, and nobody can resume it (issue #30).
+        graph.checkpointer.delete_thread(thread_id)
+        raise
 
 
 def resume_question(
