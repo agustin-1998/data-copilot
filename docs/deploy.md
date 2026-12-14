@@ -102,10 +102,10 @@ It answers `{"status":"ok"}`.
 ## 5. Web app (Vercel)
 
 1. **Add New, Project**, import `agustin-1998/data-copilot` from GitHub.
-2. **Root Directory:** `web`. Vercel detects Next.js and pnpm.
-3. **Environment variable:** `NEXT_PUBLIC_API_URL` = `https://<API_HOST>`. Next.js copies it into the browser bundle at build time, so changing it needs a new Vercel deployment.
-4. Deploy, and copy the production address (`https://<project>.vercel.app`).
-5. On the server, set `WEB_APP_ORIGIN` in `.env` to that address, without a trailing slash, and recreate the API:
+2. **Root Directory:** `web`. Vercel finds both `backend` (FastAPI) and `web` (Next.js) and offers the Services preset: choose **Import single project** on `web` instead. The preset becomes Next.js, and pnpm is detected.
+3. **Environment variable:** `NEXT_PUBLIC_API_URL` = `https://<API_HOST>`. Next.js copies it into the browser bundle at build time, so changing it needs a new Vercel deployment. It is public anyway, so the Sensitive toggle can stay off.
+4. Deploy, and copy the production address (`https://<project>.vercel.app`; Vercel may add a suffix such as `-iota` when the name is taken). Vercel may ask for a two-factor code first.
+5. On the server, set `WEB_APP_ORIGIN` in `.env` to that address, without a trailing slash, and recreate the API. Only that address passes CORS: Vercel's preview deployments (one per branch) get other addresses, so they cannot call the API.
 
 ```bash
 docker compose -f docker-compose.prod.yml up -d --wait
