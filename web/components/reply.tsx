@@ -1,6 +1,7 @@
 // Draws one reply from the API: the answer, the paused query with its approval buttons,
 // or the reason the question stopped. No state here: Copilot owns it.
 
+import { Answer } from "@/components/answer";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,7 +19,7 @@ export function Reply({ reply, busy, onDecide }: ReplyProps) {
     case "answered":
       return (
         <>
-          <p className="text-lg">{reply.answer}</p>
+          {reply.answer && <Answer text={reply.answer} />}
           <ResultTable columns={reply.columns} rows={reply.rows} />
           {reply.sql && <SqlPanel sql={reply.sql} />}
         </>

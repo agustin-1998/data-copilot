@@ -128,6 +128,32 @@ describe("asking", () => {
     expect(await screen.findByRole("cell", { name: "4.09" })).toBeInTheDocument();
   });
 
+  it("draws the answer's markdown instead of showing its symbols", async () => {
+    const answer = "We sold **648,247.65** in October 2017.\n\n- boleto: 19,784\n- voucher: 3,866";
+    fetchMock.mockResolvedValueOnce(json(reply({ answer, columns: ["revenue"], rows: [[648247.65]] })));
+
+    await ask();
+
+    expect(await screen.findByText("648,247.65", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByText(/\*\*/)).not.toBeInTheDocument();
+  });
+
+  it("draws no HTML, image or link from the answer, only its words", async () => {
+    // The answer is the model's text, so it is untrusted: an image URL could send data to another site.
+    const answer =
+      'Revenue was 648,247.65 <img src="https://evil.example/a.png"> ' +
+      "![chart](https://evil.example/b.png?d=648247) [details](https://evil.example/c)";
+    fetchMock.mockResolvedValueOnce(json(reply({ answer, columns: ["revenue"], rows: [[648247.65]] })));
+
+    await ask();
+
+    expect(await screen.findByText(/Revenue was 648,247.65/)).toBeInTheDocument();
+    expect(screen.getByText(/details/)).toBeInTheDocument();
+    expect(document.querySelector("img")).toBeNull();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it("shows why a question stopped, with its SQL", async () => {
     const error = "I could not write a safe query for this question. Try asking it another way.";
     fetchMock.mockResolvedValueOnce(json(reply({ status: "stopped", error })));
