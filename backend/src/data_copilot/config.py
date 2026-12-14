@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import PositiveFloat, PositiveInt, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -36,6 +36,24 @@ class Settings(BaseSettings):
 
     # The web app's origin: the only one CORS lets call the API (issue #26).
     web_app_origin: str = "http://localhost:3000"
+
+    # Guards for the public API (issue #30, ADR 0012). Positive only: a zero
+    # would refuse every question or answer every one with 504.
+    questions_per_visitor_per_day: PositiveInt = 10
+    questions_per_day: PositiveInt = 150
+    question_deadline_seconds: PositiveFloat = 90
+    pause_max_age_seconds: PositiveFloat = 15 * 60
+    # Addresses allowed to set X-Forwarded-For, comma-separated: Caddy's in production.
+    # Requests from anywhere else count against their own socket address.
+    trusted_proxies: str = "127.0.0.1"
+
+    @field_validator("trusted_proxies")
+    @classmethod
+    def _no_wildcard_proxy(cls, value: str) -> str:
+        # "*" trusts X-Forwarded-For from anyone: every caller could pick a new IP and skip the limits.
+        if "*" in (host.strip() for host in value.split(",")):
+            raise ValueError("TRUSTED_PROXIES cannot be '*': name Caddy's address or network")
+        return value
 
     def owner_url(self) -> URL:
         """Connection for migrations and the seed. The agent never uses it."""
