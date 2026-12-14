@@ -1,0 +1,7 @@
+# Caddy serves the API over HTTPS (issue #31, ADR 0012).
+# It gets and renews the certificate for API_HOST (an sslip.io hostname) on its own,
+# redirects HTTP to HTTPS, and sets X-Forwarded-For to the client's real address,
+# ignoring any value the client sent.
+{$API_HOST} {
+	reverse_proxy api:8000
+}

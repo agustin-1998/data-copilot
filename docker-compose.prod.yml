@@ -1,0 +1,100 @@
+# Production stack for one EC2 instance (issue #31, ADR 0012): Caddy, the API and Postgres.
+# Run it on the server from the repository root (docs/deploy.md):
+#   docker compose -f docker-compose.prod.yml up -d --build
+# Values come from the .env file next to this file.
+name: data-copilot-prod
+
+x-logging: &logging
+  # Docker keeps container logs without limit by default; cap them so they cannot fill the disk.
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DATABASE_NAME:-copilot}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      # Read by db/init/01-roles.sh when the volume is created.
+      COPILOT_OWNER_PASSWORD: ${COPILOT_OWNER_PASSWORD:?Set COPILOT_OWNER_PASSWORD in .env}
+      COPILOT_READER_PASSWORD: ${COPILOT_READER_PASSWORD:?Set COPILOT_READER_PASSWORD in .env}
+    # No ports: only the API reaches the database, inside the Compose network.
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # Only the variables the API needs: the Postgres superuser password stays out.
+    environment:
+      DATABASE_HOST: db
+      DATABASE_PORT: "5432"
+      DATABASE_NAME: ${DATABASE_NAME:-copilot}
+      # The owner role runs migrations and the seed (docker compose run). The agent uses the reader.
+      COPILOT_OWNER_PASSWORD: ${COPILOT_OWNER_PASSWORD:?Set COPILOT_OWNER_PASSWORD in .env}
+      COPILOT_READER_PASSWORD: ${COPILOT_READER_PASSWORD:?Set COPILOT_READER_PASSWORD in .env}
+      GROQ_API_KEY: ${GROQ_API_KEY:?Set GROQ_API_KEY in .env}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY in .env}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
+      WEB_APP_ORIGIN: ${WEB_APP_ORIGIN:?Set WEB_APP_ORIGIN in .env to the Vercel address}
+      LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
+      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
+      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-data-copilot-demo}
+      QUESTIONS_PER_VISITOR_PER_DAY: ${QUESTIONS_PER_VISITOR_PER_DAY:-10}
+      QUESTIONS_PER_DAY: ${QUESTIONS_PER_DAY:-150}
+      # Caddy's fixed address below: the only peer allowed to set X-Forwarded-For.
+      TRUSTED_PROXIES: 172.30.0.10
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/v1/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *logging
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_HOST: ${API_HOST:?Set API_HOST in .env, for example 3-91-20-10.sslip.io}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates live here: keep the volume, or Caddy asks Let's Encrypt again on every start.
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      default:
+        ipv4_address: 172.30.0.10
+    logging: *logging
+
+networks:
+  default:
+    ipam:
+      config:
+        # A fixed subnet, so Caddy can have the fixed address the API trusts.
+        - subnet: 172.30.0.0/24
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
