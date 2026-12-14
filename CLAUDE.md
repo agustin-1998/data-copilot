@@ -135,6 +135,8 @@ From `web/`:
 - Lint, type check and test (no backend needed): `pnpm lint`, `pnpm typecheck`, `pnpm test`
 - Add a shadcn/ui component (copies its code into `components/ui/`): `pnpm dlx shadcn@latest add <name>`
 
+Deploy (EC2 with Docker Compose and Caddy, the web app on Vercel): follow `docs/deploy.md`.
+
 Backend lint is added when it exists.
 
 ## Skills

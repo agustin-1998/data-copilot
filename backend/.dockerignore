@@ -1,0 +1,8 @@
+# Keep the image to what the API, the migrations and the seed need.
+.venv/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+tests/
+.env
+.env.*
