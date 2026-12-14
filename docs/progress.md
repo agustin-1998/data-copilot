@@ -2,11 +2,48 @@
 
 ## Current state
 
-- Human approval works in the agent: [ADR 0011](adr/0011-expensive-query-explain-cost-threshold.md) pauses any query whose `EXPLAIN` cost is above 100,000, and [#24](https://github.com/agustin-1998/data-copilot/issues/24) is implemented on `feature/24-expensive-query-approval`, with its pull request open. Evals: 20/30 (67%) on Gemini.
-- Behind: the hard eval cases, the Groq smoke test and the agent fixes the first run found.
-- Next (Dec 9 to Dec 11): merge #24, then the FastAPI endpoint under `/v1` with approval, the Next.js UI, deployment and the published demo on Dec 11.
+- The demo works end to end on a laptop: the `/v1` API ([#26](https://github.com/agustin-1998/data-copilot/issues/26)) and the Next.js web app ([#28](https://github.com/agustin-1998/data-copilot/issues/28)) are on `main`, with human approval for expensive queries. Evals: 20/30 (67%) on Gemini.
+- Behind: deployment has not started, so the Dec 11 demo slipped. The project ends on Fri Dec 18.
+- Next (Dec 14 to Dec 18): re-plan the last week, then the deployment ADR (hosting, shared checkpointer, rate limit, deadline per question) and the published demo.
 
 ## Log
+
+### 2026-12-09 to 2026-12-11
+
+**Done**
+
+- [PR #25](https://github.com/agustin-1998/data-copilot/pull/25) merged: the expensive-query pause ([#24](https://github.com/agustin-1998/data-copilot/issues/24)). CI found that a fresh database has no planner statistics, so `EXPLAIN` put a gold query at 6.7 million instead of about 30,000. The seed now runs `ANALYZE` after the load.
+- [#26](https://github.com/agustin-1998/data-copilot/issues/26): the agent under `/v1` with FastAPI ([PR #27](https://github.com/agustin-1998/data-copilot/pull/27)): ask, approve or reject, and health.
+  - Errors are translated at the edge: 422 for a bad body, 404 when nothing is waiting, 503 when both models fail. A stopped question is a 200, because the agent's outcome is data.
+  - The graph is built once in `lifespan`. CORS allows only the web app's origin. Without a Groq key the API does not start.
+  - The review reproduced a double approval that ran the expensive query twice. A short lock now covers the check and the claim, not the query. 329 backend tests pass.
+- [#28](https://github.com/agustin-1998/data-copilot/issues/28): the demo web app ([PR #29](https://github.com/agustin-1998/data-copilot/pull/29)) in Next.js 16, React 19, Tailwind and shadcn/ui.
+  - One question at a time, with the answer, the rows and the SQL. An expensive query shows its cost with Approve and Reject buttons.
+  - The browser calls FastAPI directly, with hand-written types.
+  - Vitest and React Testing Library with a fake `fetch` (14 tests). A new CI workflow runs lint, type check, tests and build.
+  - Checked in the browser against the real API with a fake model: a double click on Approve sent one request.
+  - Review fixes: a network error on an approval keeps the pause for a retry (only a 404 clears it), table columns are keyed by position, and numbers show two decimals.
+  - CI caught a type check that passed only locally (Next.js generates `LayoutProps` during dev and build); `next typegen` now runs before `tsc`.
+- Topics studied: FastAPI routes, Pydantic, `lifespan`, `Depends`, status codes and `TestClient`; check-then-act races and short locks; React state; Server versus Client Components; fetching on the server versus the client; Server Actions; `NEXT_PUBLIC_` variables.
+
+**Pending**
+
+- Re-plan Dec 14 to Dec 18: the week 3 list does not fit whole.
+- Deployment:
+  - An ADR for hosting and the shared checkpointer: FastAPI public with a rate limit, or private behind Server Actions.
+  - A rate limit per visitor, a deadline per question and a timeout on the web app's `fetch`.
+  - A TTL for `InMemorySaver`.
+- Moved to week 3: streaming, the chart and the cache.
+- Carried over: the fixes from the first eval run, the hard eval cases and the official score, the Groq smoke test, and the `TracerException` noise.
+- Review notes left for later on #28:
+  - A CORS misconfiguration shows "Could not reach the API".
+  - The Next.js 16 defaults (`cacheComponents`, `partialPrefetching`) are on but unused.
+  - `cn` is a 0.x package.
+
+**Blockers**
+
+- Still no Groq key.
+- Schedule: deployment has not started, and one week is left.
 
 ### 2026-12-08, second session
 

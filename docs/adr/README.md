@@ -15,10 +15,10 @@ One page per decision, each with its trade-off. New records start from [0000-tem
 - [0009. Model client: one OpenAI-compatible client for both providers](0009-model-client-one-openai-compatible-client.md)
 - [0010. Eval scoring: compare normalized result sets](0010-eval-scoring-normalized-result-sets.md)
 - [0011. Expensive queries: ask for approval when the EXPLAIN cost is above 100,000](0011-expensive-query-explain-cost-threshold.md)
+- [0012. Deployment: FastAPI and Postgres on one EC2 instance, the web app on Vercel](0012-deployment-ec2-docker-compose-and-vercel.md)
 
 ## Pending
 
 Roughly in the order we need them:
 
 1. **Cache for repeated questions.** Cache key, storage and invalidation.
-2. **Deployment.** Where the online demo runs. AWS is part of the practice stack.
