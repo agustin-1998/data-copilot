@@ -135,7 +135,9 @@ docker compose -f docker-compose.prod.yml up -d --build --wait
 
 `--build` builds the new image first, then `migrate` applies any new migration with it, and only then the API starts. Do not run the migrations with `docker compose run` right after `git pull`: `run` does not rebuild an image that exists, so it would run the old code's migrations.
 
-A migration runs while the old API still serves questions, so it must keep the old code working too (expand first, remove old columns in a later release).
+Compose replaces the old API container before `migrate` starts, so the API is down for a few seconds during every update. If a migration fails, `up` stops there and the API stays down. Each migration runs in its own transaction, so the failed one leaves nothing half done (the ones before it stay applied): fix it, or go back to the previous commit (`git checkout <commit>`) and run the same `up` again.
+
+Rolling back the code does not roll back the schema, so a migration must keep the previous code working too (expand first, remove old columns in a later release).
 
 Recreating the API forgets paused questions and today's question counts: both live in memory (ADR 0012).
 
