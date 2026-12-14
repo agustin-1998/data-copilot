@@ -86,10 +86,12 @@ Build the image, create the tables, load the data, then start everything:
 
 ```bash
 docker compose -f docker-compose.prod.yml build
-docker compose -f docker-compose.prod.yml run --rm api alembic upgrade head
-docker compose -f docker-compose.prod.yml run --rm api python -m data_copilot.seed
+docker compose -f docker-compose.prod.yml run --rm migrate
+docker compose -f docker-compose.prod.yml run --rm migrate python -m data_copilot.seed
 docker compose -f docker-compose.prod.yml up -d --wait
 ```
+
+`migrate` is a one-shot service on the same image. Its default command is `alembic upgrade head`, and `up` runs it again before the API starts, so the API always meets the schema its code expects. It is the only service with `COPILOT_OWNER_PASSWORD`, the role that can write: the running API connects only as the read-only role and never holds that password.
 
 Caddy gets the certificate within a minute (`docker compose -f docker-compose.prod.yml logs caddy`, look for "certificate obtained successfully"). Then, from the laptop:
 
@@ -131,7 +133,9 @@ git pull
 docker compose -f docker-compose.prod.yml up -d --build --wait
 ```
 
-If the update brings a migration, run `docker compose -f docker-compose.prod.yml run --rm api alembic upgrade head` before the `up`.
+`--build` builds the new image first, then `migrate` applies any new migration with it, and only then the API starts. Do not run the migrations with `docker compose run` right after `git pull`: `run` does not rebuild an image that exists, so it would run the old code's migrations.
+
+A migration runs while the old API still serves questions, so it must keep the old code working too (expand first, remove old columns in a later release).
 
 Recreating the API forgets paused questions and today's question counts: both live in memory (ADR 0012).
 

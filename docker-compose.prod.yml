@@ -1,6 +1,7 @@
-# Production stack for one EC2 instance (issue #31, ADR 0012): Caddy, the API and Postgres.
+# Production stack for one EC2 instance (issue #31, ADR 0012): Caddy, the API and Postgres,
+# plus a one-shot service that runs the migrations before the API starts.
 # Run it on the server from the repository root (docs/deploy.md):
-#   docker compose -f docker-compose.prod.yml up -d --build
+#   docker compose -f docker-compose.prod.yml up -d --build --wait
 # Values come from the .env file next to this file.
 name: data-copilot-prod
 
@@ -10,6 +11,11 @@ x-logging: &logging
   options:
     max-size: "10m"
     max-file: "3"
+
+x-api-image: &api-image
+  # The migrate and api services run the same image from backend/ (the second build comes from the cache).
+  build: ./backend
+  image: data-copilot-prod-api
 
 services:
   db:
@@ -33,19 +39,39 @@ services:
       retries: 10
     logging: *logging
 
-  api:
-    build: ./backend
-    restart: unless-stopped
+  # One-shot: applies the migrations and exits. The API starts only after it succeeds, so every
+  # `up --build` migrates with the new code first. The seed runs here too (docs/deploy.md).
+  # It is the only service with the owner password, the role that can write: the API never gets it.
+  migrate:
+    <<: *api-image
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
     depends_on:
       db:
         condition: service_healthy
-    # Only the variables the API needs: the Postgres superuser password stays out.
     environment:
       DATABASE_HOST: db
       DATABASE_PORT: "5432"
       DATABASE_NAME: ${DATABASE_NAME:-copilot}
-      # The owner role runs migrations and the seed (docker compose run). The agent uses the reader.
       COPILOT_OWNER_PASSWORD: ${COPILOT_OWNER_PASSWORD:?Set COPILOT_OWNER_PASSWORD in .env}
+      # Required by the settings, though migrations and the seed connect only as the owner.
+      COPILOT_READER_PASSWORD: ${COPILOT_READER_PASSWORD:?Set COPILOT_READER_PASSWORD in .env}
+    logging: *logging
+
+  api:
+    <<: *api-image
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    # Only the variables the API needs: no superuser password and no owner password.
+    environment:
+      DATABASE_HOST: db
+      DATABASE_PORT: "5432"
+      DATABASE_NAME: ${DATABASE_NAME:-copilot}
+      # The agent's only connection: the read-only role.
       COPILOT_READER_PASSWORD: ${COPILOT_READER_PASSWORD:?Set COPILOT_READER_PASSWORD in .env}
       GROQ_API_KEY: ${GROQ_API_KEY:?Set GROQ_API_KEY in .env}
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}

@@ -22,7 +22,9 @@ class Settings(BaseSettings):
     database_host: str = "localhost"
     database_port: int = 5432
     database_name: str = "copilot"
-    copilot_owner_password: SecretStr
+    # Only migrations and the seed use the owner role, so its password is optional:
+    # in production only the one-shot migrate service gets it, never the running API (issue #31).
+    copilot_owner_password: SecretStr | None = None
     copilot_reader_password: SecretStr
 
     # Web app model (ADRs 0008 and 0009). The keys are optional here, so the
@@ -57,7 +59,7 @@ class Settings(BaseSettings):
 
     def owner_url(self) -> URL:
         """Connection for migrations and the seed. The agent never uses it."""
-        return self._url(OWNER_ROLE, self.copilot_owner_password)
+        return self._url(OWNER_ROLE, self._owner_password())
 
     def reader_url(self) -> URL:
         """Read-only connection: the only one the agent uses."""
@@ -65,17 +67,24 @@ class Settings(BaseSettings):
 
     def connect_kwargs(self, role: str) -> dict[str, str | int]:
         """Arguments for `psycopg.connect` as `role` (owner or reader)."""
-        passwords = {
-            OWNER_ROLE: self.copilot_owner_password,
-            READER_ROLE: self.copilot_reader_password,
-        }
+        if role not in (OWNER_ROLE, READER_ROLE):
+            raise ValueError(f"unknown role: {role}")
+        password = self._owner_password() if role == OWNER_ROLE else self.copilot_reader_password
         return {
             "host": self.database_host,
             "port": self.database_port,
             "dbname": self.database_name,
             "user": role,
-            "password": passwords[role].get_secret_value(),
+            "password": password.get_secret_value(),
         }
+
+    def _owner_password(self) -> SecretStr:
+        if self.copilot_owner_password is None:
+            raise RuntimeError(
+                "COPILOT_OWNER_PASSWORD is not set: migrations and the seed need it. "
+                "In production, run them with the migrate service (docs/deploy.md)."
+            )
+        return self.copilot_owner_password
 
     def _url(self, role: str, password: SecretStr) -> URL:
         return URL.create(
