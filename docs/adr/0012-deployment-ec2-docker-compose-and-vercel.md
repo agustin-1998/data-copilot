@@ -63,3 +63,9 @@ Option 1:
   - Its `fetch` has a timeout.
   - It is deployed on Vercel.
 - **Announcing the demo is a separate step.** The demo runs without being announced until the rest of the week's work is done.
+
+## Notes
+
+- **2026-12-14, during the deploy ([#31](https://github.com/agustin-1998/data-copilot/issues/31)):**
+  - **Region:** the instance runs in `us-east-2` (Ohio), not `us-east-1`. An account on the AWS free plan is tied to one region, and this account got Ohio. The decision does not change: same instance type, same price, and the latency difference is small.
+  - **A fourth container:** a one-shot `migrate` service runs the migrations before the API starts. It is the only container with the owner role's password, so the running API never holds a credential that can write.
