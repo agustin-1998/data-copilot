@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from data_copilot.core.semantic import load_semantic_layer
+from data_copilot.core.semantic import load_semantic_layer, render_for_model
 
 VALID_LAYER = {
     "reference_date": "2018-08-31",
@@ -95,6 +95,15 @@ def test_optional_fields_have_defaults(tmp_path: Path) -> None:
     assert layer.metrics[0].filters == []
 
 
+def test_conventions_are_optional_and_keep_their_order(tmp_path: Path) -> None:
+    # Issue #36: rules about the answer that belong to no single metric, such as what "last month" means.
+    assert load_semantic_layer(write_layer(tmp_path, VALID_LAYER)).conventions == []
+
+    with_conventions = broken(lambda layer: layer.update(conventions=["First rule.", "Second rule."]))
+
+    assert load_semantic_layer(write_layer(tmp_path, with_conventions)).conventions == ["First rule.", "Second rule."]
+
+
 # --- Invalid files ----------------------------------------------------------
 # Each case: what is wrong, how to break the valid layer, and a text the error must mention.
 
@@ -169,6 +178,11 @@ INVALID_CASES = [
         lambda layer: layer["metrics"].append(copy.deepcopy(layer["metrics"][0])),
         "order_count",
     ),
+    (
+        "a convention is empty",
+        lambda layer: layer.update(conventions=[""]),
+        "conventions",
+    ),
 ]
 
 
@@ -184,6 +198,24 @@ def test_an_invalid_file_is_rejected_with_a_clear_error(
     with pytest.raises(ValueError) as error:
         load_semantic_layer(write_layer(tmp_path, broken(change)))
     assert mentioned in str(error.value)
+
+
+# --- The text for the model (issue #36) -------------------------------------------
+
+
+def test_the_model_reads_the_conventions_under_their_own_heading(tmp_path: Path) -> None:
+    conventions = ["Last month is the month before the month of {reference_date}.", "Name a state by its code."]
+    layer = load_semantic_layer(write_layer(tmp_path, broken(lambda layer: layer.update(conventions=conventions))))
+
+    text = render_for_model(layer)
+
+    assert "Conventions:\n- Last month is the month before the month of 2018-08-31.\n- Name a state by its code." in text
+
+
+def test_there_is_no_conventions_heading_without_conventions(tmp_path: Path) -> None:
+    text = render_for_model(load_semantic_layer(write_layer(tmp_path, VALID_LAYER)))
+
+    assert "Conventions" not in text
 
 
 # --- Safe loading ---------------------------------------------------------------

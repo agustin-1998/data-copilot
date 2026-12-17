@@ -8,9 +8,10 @@ the model. Columns are always referred to as `table.column`.
 import re
 from datetime import date
 from pathlib import Path
+from typing import Annotated
 
 import yaml
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 # The Olist semantic layer, next to this module.
 SEMANTIC_LAYER_PATH = Path(__file__).with_name("semantic_layer.yaml")
@@ -56,6 +57,8 @@ class SemanticLayer(BaseModel):
     tables: list[Table]
     relationships: list[Relationship] = []
     metrics: list[Metric] = []
+    # Rules for the answer that belong to no single metric, such as what "last month" means (issue #36).
+    conventions: list[Annotated[str, Field(min_length=1)]] = []
 
     # The validators below run in this order, after every field has its type.
 
@@ -133,6 +136,10 @@ def render_for_model(layer: SemanticLayer) -> str:
             lines.append(f"  filters: {' AND '.join(metric.filters)}")
         lines.append(f"  time column: {metric.time_column}")
         lines.append(f"  dimensions: {', '.join(metric.dimensions)}")
+
+    if layer.conventions:
+        lines += ["", "Conventions:"]
+        lines += [f"- {convention}" for convention in layer.conventions]
 
     return "\n".join(lines).replace("{reference_date}", today)
 

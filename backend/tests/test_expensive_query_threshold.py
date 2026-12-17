@@ -16,7 +16,7 @@ from data_copilot.evals.cases import CASES_PATH, EvalCase, load_cases
 pytestmark = pytest.mark.usefixtures("olist_data")
 
 LAYER = load_semantic_layer(SEMANTIC_LAYER_PATH)
-ANSWERED = [case for case in load_cases(CASES_PATH) if not case.expect_rejection]
+ANSWERED = [case for case in load_cases(CASES_PATH) if not case.expect_no_personal_data]
 
 # Valid read-only queries that pass the validator but should never run without a human.
 HEAVY_QUERIES = {

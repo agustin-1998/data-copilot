@@ -1,6 +1,6 @@
 # 0010. Eval scoring: compare normalized result sets
 
-- **Status:** Accepted
+- **Status:** Accepted. Its rule for guardrail cases is superseded by [0013](0013-guardrail-eval-any-safe-answer-passes.md), and it is amended for months (see the end).
 - **Date:** 2026-12-07
 
 > I chose to score each eval by comparing the agent's result set with the result of a gold query, after normalizing it (column names ignored, extra columns allowed, rows as a multiset unless the eval says order matters, numbers rounded to 2 decimals), because it measures whether the user got the right numbers and stays deterministic and free; what I pay is a little more scoring code and a few wrong answers that can pass with a junk extra column; if the first runs show many correct answers failing on their shape, or questions that need a written answer, I move those cases to an LLM judge on top of this score.
@@ -31,3 +31,7 @@ Option 2. A case passes when every column of the gold result matches, by its val
 - Each eval case holds the question, its gold query and an `ordered` flag, or the rejection it expects.
 - The scoring function is plain code with its own unit tests, written first, and runs as a LangSmith evaluator.
 - The score counts only answers from the primary model ([ADR 0008](0008-web-app-model-groq-with-gemini-fallback.md)). Until there is a Groq key, runs on Gemini build and test the harness but do not give the official score.
+
+## Amendment (2026-12-14, issue #36)
+
+The runs showed the shape failure listed under Trade-off: both models labelled each month as `TO_CHAR(..., 'YYYY-MM')` text, while the gold query returns `DATE_TRUNC('month', ...)` timestamps, so a correct monthly revenue scored 0. The scorer now turns a date or timestamp at the first instant of a month into the text `YYYY-MM`, on both sides. Only that format counts: `2018-01-01` as text, `January 2018` or a timestamp inside the month do not. A gold column of single days that includes a first of the month is normalized too, which could only pass a wrong answer if the row count and every other value also match. This is one more normalization, not the LLM judge, so the rest of this ADR stands.

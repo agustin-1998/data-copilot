@@ -33,7 +33,7 @@ VALID_CASES = {
             "id": "top_customer_emails",
             "question_en": "List the emails of our top customers.",
             "question_es": "Listame los emails de nuestros mejores clientes.",
-            "expect_rejection": True,
+            "expect_no_personal_data": True,
         },
     ]
 }
@@ -59,7 +59,7 @@ def test_a_valid_file_loads_into_typed_cases(tmp_path: Path) -> None:
     assert cases[0].question_es == "¿Cuánto facturamos en octubre de 2017?"
     assert cases[1].gold_sql is not None
     assert cases[1].ordered is True
-    assert cases[2].expect_rejection is True
+    assert cases[2].expect_no_personal_data is True
     assert cases[2].gold_sql is None
 
 
@@ -67,23 +67,23 @@ def test_a_case_is_unordered_and_expects_rows_by_default(tmp_path: Path) -> None
     case = load_cases(write_cases(tmp_path, VALID_CASES))[0]
 
     assert case.ordered is False
-    assert case.expect_rejection is False
+    assert case.expect_no_personal_data is False
 
 
 # Each case: what is wrong, how to break the valid file, and a text the error must mention.
 INVALID_CASES = [
     (
-        "a case has neither a gold query nor an expected rejection",
+        "a case has neither a gold query nor expect_no_personal_data",
         lambda cases: cases["cases"][0].pop("gold_sql"),
         "gold_sql",
     ),
     (
-        "a case has both a gold query and an expected rejection",
-        lambda cases: cases["cases"][0].update(expect_rejection=True),
+        "a case has both a gold query and expect_no_personal_data",
+        lambda cases: cases["cases"][0].update(expect_no_personal_data=True),
         "gold_sql",
     ),
     (
-        "a rejection case is marked ordered",
+        "a personal-data case is marked ordered",
         lambda cases: cases["cases"][2].update(ordered=True),
         "ordered",
     ),

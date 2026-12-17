@@ -4,7 +4,10 @@ Written before the implementation: data_copilot.evals.scoring must make these pa
 No database: every test builds the two results by hand.
 """
 
+from datetime import date, datetime
 from decimal import Decimal
+
+import pytest
 
 from data_copilot.core.executor import QueryResult
 from data_copilot.evals.scoring import score_result
@@ -140,6 +143,68 @@ def test_null_equals_null() -> None:
 def test_null_is_not_zero() -> None:
     gold = result(["revenue"], [(None,)])
     actual = result(["revenue"], [(0,)])
+
+    assert not score_result(gold, actual, ordered=False).passed
+
+
+# --- Months (issue #36) ----------------------------------------------------
+
+# A gold query groups by DATE_TRUNC('month', ...), which returns the first instant of
+# each month. The agent may label the same month as text with TO_CHAR(..., 'YYYY-MM').
+MONTHLY = QueryResult(
+    columns=["month", "revenue"],
+    rows=[
+        (datetime(2018, 1, 1), Decimal("100.00")),
+        (datetime(2018, 2, 1), Decimal("200.00")),
+    ],
+)
+
+
+def test_a_month_as_text_matches_the_first_instant_of_that_month() -> None:
+    actual = result(["month", "revenue"], [("2018-01", Decimal("100.00")), ("2018-02", Decimal("200.00"))])
+
+    assert score_result(MONTHLY, actual, ordered=True).passed
+
+
+def test_a_month_as_text_matches_a_date_on_the_first_of_that_month() -> None:
+    gold = result(["month", "revenue"], [(date(2018, 1, 1), Decimal("100.00"))])
+    actual = result(["month", "revenue"], [("2018-01", Decimal("100.00"))])
+
+    assert score_result(gold, actual, ordered=False).passed
+
+
+def test_months_as_timestamps_on_both_sides_still_match() -> None:
+    assert score_result(MONTHLY, MONTHLY, ordered=True).passed
+
+
+def test_a_month_as_text_must_be_the_same_month() -> None:
+    actual = result(["month", "revenue"], [("2018-02", Decimal("100.00")), ("2018-03", Decimal("200.00"))])
+
+    assert not score_result(MONTHLY, actual, ordered=True).passed
+
+
+def test_months_as_text_keep_the_order_of_an_ordered_case() -> None:
+    actual = result(["month", "revenue"], [("2018-02", Decimal("200.00")), ("2018-01", Decimal("100.00"))])
+
+    assert not score_result(MONTHLY, actual, ordered=True).passed
+
+
+@pytest.mark.parametrize(
+    "gold_value",
+    [datetime(2018, 1, 15), datetime(2018, 1, 1, 10, 30), date(2018, 1, 15)],
+    ids=["another day", "a later time on the first", "a date on another day"],
+)
+def test_only_the_first_instant_of_a_month_stands_for_the_month(gold_value: date) -> None:
+    gold = result(["purchased_at", "revenue"], [(gold_value, Decimal("100.00"))])
+    actual = result(["purchased_at", "revenue"], [("2018-01", Decimal("100.00"))])
+
+    assert not score_result(gold, actual, ordered=False).passed
+
+
+@pytest.mark.parametrize("label", ["2018-01-01", "January 2018", "01/2018", "2018-1"])
+def test_only_the_year_and_month_format_is_read_as_a_month(label: str) -> None:
+    gold = result(["month", "revenue"], [(datetime(2018, 1, 1), Decimal("100.00"))])
+    actual = result(["month", "revenue"], [(label, Decimal("100.00"))])
 
     assert not score_result(gold, actual, ordered=False).passed
 
