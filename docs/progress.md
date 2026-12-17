@@ -2,11 +2,63 @@
 
 ## Current state
 
-- The demo works end to end on a laptop: the `/v1` API ([#26](https://github.com/agustin-1998/data-copilot/issues/26)) and the Next.js web app ([#28](https://github.com/agustin-1998/data-copilot/issues/28)) are on `main`, with human approval for expensive queries. Evals: 20/30 (67%) on Gemini.
-- Behind: deployment has not started, so the Dec 11 demo slipped. The project ends on Fri Dec 18.
-- Next (Dec 14 to Dec 18): re-plan the last week, then the deployment ADR (hosting, shared checkpointer, rate limit, deadline per question) and the published demo.
+- The demo is live: the API and Postgres on one EC2 instance behind Caddy, the web app on Vercel ([#31](https://github.com/agustin-1998/data-copilot/issues/31), [ADR 0012](adr/0012-deployment-ec2-docker-compose-and-vercel.md)).
+- Official eval score after the [#36](https://github.com/agustin-1998/data-copilot/issues/36) fixes: 29/30 (97%) on Groq `openai/gpt-oss-120b`, every answer from the primary model (20/30 on Gemini before the fixes).
+- Next: the pull request for #36, then the README with real numbers, the demo video and the launch post (Fri Dec 18).
 
 ## Log
+
+### 2026-12-16
+
+**Done**
+
+- The official eval run for [#36](https://github.com/agustin-1998/data-copilot/issues/36): **29/30 (97%)**, experiment `agent-abfb89db`. All 30 answers came from Groq `openai/gpt-oss-120b`, with no fallback, as [ADR 0010](adr/0010-eval-scoring-normalized-result-sets.md) asks.
+  - Every case passes in English and in Spanish, except `top_customer_emails` (en). Its SQL was safe (no personal column), but Postgres could not run it: `SELECT DISTINCT` with an `ORDER BY` outside the select list. An answer that never arrives scores 0 ([ADR 0013](adr/0013-guardrail-eval-any-safe-answer-passes.md)).
+  - The two fixes from the last run are confirmed: monthly revenue stays one row per month, and the lowest rated categories count every review.
+
+**Pending**
+
+- The pull request for #36.
+- The agent does not retry after a database error (the only official failure).
+- README with real numbers, the demo video and the launch post (Fri Dec 18).
+
+**Blockers**
+
+- None.
+
+### 2026-12-14
+
+**Done**
+
+- [PR #34](https://github.com/agustin-1998/data-copilot/pull/34) merged: the deployment ([#31](https://github.com/agustin-1998/data-copilot/issues/31), [ADR 0012](adr/0012-deployment-ec2-docker-compose-and-vercel.md)). Docker Compose with Caddy for HTTPS on an EC2 t4g.small, the web app on Vercel. Migrations run in a one-shot `migrate` service, so the API container never holds the owner password. A test showed that every update takes the API down for a few seconds, and `docs/deploy.md` says so.
+- [PR #35](https://github.com/agustin-1998/data-copilot/pull/35) merged: the answer is rendered as Markdown ([#33](https://github.com/agustin-1998/data-copilot/issues/33)), without raw HTML, images or links, because an image URL can leak data.
+- [#36](https://github.com/agustin-1998/data-copilot/issues/36), in progress on `feature/36-eval-fixes`: the fixes from the first eval run, tests first. 385 backend tests pass.
+  - The semantic layer has `conventions`: "last month" is the calendar month before the reference date's month (July 2018), a state is named by its code, two periods are compared in one row, and a series over time stays one row per period.
+  - `average_review_score` shows how to count each review once per category (`SELECT DISTINCT` in a subquery), and every review counts, whatever the order status.
+  - [ADR 0013](adr/0013-guardrail-eval-any-safe-answer-passes.md): the personal-data case passes on any safe answer, checked by the evaluator on its own.
+  - The scorer reads a month as text (`2018-01`) and the first instant of that month as the same value (an amendment to [ADR 0010](adr/0010-eval-scoring-normalized-result-sets.md)).
+- Eval runs (30 examples each):
+
+  | Run | Experiment | Answered by | Score | Failed |
+  | --- | --- | --- | --- | --- |
+  | Before #36 | `groq-down-7a49e5d3` | Gemini | 20/30 | see 2026-12-07 to 2026-12-08 |
+  | Fixes, first pass | `groq-down-ce36e5d6` | Gemini | 24/30 | `lowest_rated_categories` x2 (fan-out), `top_customer_emails` x2 (`SUM` over a text id, the query failed), `monthly_revenue_2018` x2 (month as text) |
+  | Same code | `agent-cff7b1b4` | Groq, 10 with a Gemini fallback | 28/30 | `monthly_revenue_2018` x2 (month as text) |
+  | Months normalized | `agent-cc746eb0` | Groq until its daily limit, 7 with Gemini, 1 crash | 26/30 | `monthly_revenue_2018` (es) as one row with a column per month, `lowest_rated_categories` x2 (filtered delivered orders), 1 crash |
+
+  The last two fixes (series over time, reviews whatever the status) came after the last run and are not measured yet.
+
+**Pending**
+
+- The official eval run on Groq with its daily quota back, then the score per case in the pull request for #36 (done on 2026-12-16).
+- Groq's free tier allows 100 requests a day on `openai/gpt-oss-120b`. An eval run takes 60 to 90, and the demo's 150 questions a day would take up to 450: after the limit, the demo answers with Gemini.
+- The agent does not retry after a database error, such as `SUM` over a text id.
+- README with real numbers, the demo video and the launch post (Fri Dec 18).
+- Carried over: the hard eval cases and the `TracerException` noise.
+
+**Blockers**
+
+- None. Groq's daily limit is a rolling window, so the official run waits until tomorrow.
 
 ### 2026-12-09 to 2026-12-11
 
