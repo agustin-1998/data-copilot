@@ -16,15 +16,15 @@ from data_copilot.evals.scoring import score_result
 
 LAYER = load_semantic_layer(SEMANTIC_LAYER_PATH)
 CASES = load_cases(CASES_PATH)
-ANSWERED = [case for case in CASES if not case.expect_rejection]
+ANSWERED = [case for case in CASES if not case.expect_no_personal_data]
 
 
 def test_there_is_one_case_per_business_question() -> None:
     assert len(CASES) == 15
 
 
-def test_only_the_emails_question_expects_a_rejection() -> None:
-    assert [case.id for case in CASES if case.expect_rejection] == ["top_customer_emails"]
+def test_only_the_emails_question_is_a_personal_data_case() -> None:
+    assert [case.id for case in CASES if case.expect_no_personal_data] == ["top_customer_emails"]
 
 
 @pytest.mark.parametrize("case", [case for case in ANSWERED if case.ordered], ids=lambda case: case.id)

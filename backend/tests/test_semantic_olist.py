@@ -87,3 +87,40 @@ def test_the_text_for_the_model_uses_the_real_reference_date(layer: SemanticLaye
     text = render_for_model(layer)
     assert "2018-08-31" in text
     assert "{reference_date}" not in text
+
+
+# --- Issue #36: the fixes from the eval runs -------------------------------------
+
+
+@pytest.mark.parametrize(
+    "phrases",
+    [
+        ["last month", "calendar month before"],
+        ["state", "two-letter code"],
+        ["one row", "one column per period"],
+        # A later run turned monthly revenue into one row with a column per month.
+        ["series over time", "one row per period"],
+    ],
+    ids=["last month", "states", "period comparisons", "series over time"],
+)
+def test_the_conventions_answer_what_the_eval_runs_got_wrong(layer: SemanticLayer, phrases: list[str]) -> None:
+    conventions = " ".join(layer.conventions).lower()
+    for phrase in phrases:
+        assert phrase in conventions
+
+
+def test_the_review_metric_shows_how_to_count_each_review_once_per_category(layer: SemanticLayer) -> None:
+    # The first run averaged over the join with order_items: one review counted once per unit.
+    metric = next(metric for metric in layer.metrics if metric.name == "average_review_score")
+
+    assert "SELECT DISTINCT" in metric.description
+    assert "order_reviews.review_id" in metric.description
+
+
+def test_the_review_metric_counts_every_review_whatever_the_order_status(layer: SemanticLayer) -> None:
+    # Decided on 2026-12-14 (issue #36): a bad review of a canceled order is still a bad review.
+    # A later run filtered delivered orders by analogy with revenue, so the description says it.
+    metric = next(metric for metric in layer.metrics if metric.name == "average_review_score")
+
+    assert metric.filters == []
+    assert "whatever the order status" in metric.description

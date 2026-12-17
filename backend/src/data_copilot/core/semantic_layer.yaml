@@ -5,6 +5,19 @@
 
 reference_date: 2018-08-31
 
+# Rules for the answer that belong to no single metric (issue #36, decided on 2026-12-14).
+conventions:
+  - >-
+    "Last month" is the whole calendar month before the month of the reference date.
+  - >-
+    Name a state by its two-letter code (customers.customer_state or sellers.seller_state).
+    regions.state_name can be an extra column.
+  - >-
+    To compare two periods, return one row with one column per period, for example
+    revenue_2017 and revenue_2018, not one row per period. A series over time, such as
+    revenue by month, stays one row per period, even when the question names its first
+    and last period.
+
 tables:
   - name: regions
     description: Brazil's 27 states and the region each one belongs to.
@@ -240,7 +253,11 @@ metrics:
   - name: average_review_score
     description: >-
       Average score, one value per review. By category, join through order_items and
-      count each review once per category, because an order can have several units.
+      count each review once per category, because an order can have several units:
+      first take SELECT DISTINCT products.product_category_name, order_reviews.review_id,
+      order_reviews.review_score in a subquery, then average review_score over it by category.
+      Every review counts, whatever the order status: a bad review of a canceled order is
+      still a bad review.
     expression: AVG(order_reviews.review_score)
     time_column: order_reviews.review_creation_date
     dimensions:

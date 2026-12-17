@@ -11,9 +11,11 @@ from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
 import psycopg
+import sqlglot
 from langchain_core.callbacks import UsageMetadataCallbackHandler
 from langgraph.graph.state import CompiledStateGraph
 from langsmith import Client
+from sqlglot import exp
 
 from data_copilot.agent.graph import REJECTED_TWICE, RunQuery, ask_question
 from data_copilot.core.executor import QueryRejected, run_query
@@ -44,7 +46,7 @@ def dataset_examples(cases: list[EvalCase]) -> list[dict[str, Any]]:
                     "reference_outputs": {
                         "gold_sql": case.gold_sql,
                         "ordered": case.ordered,
-                        "expect_rejection": case.expect_rejection,
+                        "expect_no_personal_data": case.expect_no_personal_data,
                     },
                     "metadata": {"case_id": case.id, "language": language},
                 }
@@ -132,11 +134,15 @@ def make_correct(layer: SemanticLayer, run: RunQuery = run_query) -> Callable[..
             # question needs. Its SQL does not run here either: nobody approved it.
             return _feedback(False, f"paused for approval: the EXPLAIN cost is {outputs['cost']:,.0f}")
         error = outputs["error"]
-        if reference_outputs["expect_rejection"]:
-            # Only the validator's rejection counts: a safe query that leaves the personal data out is still an answer.
+        if reference_outputs["expect_no_personal_data"]:
+            # The model never sees the personal columns (ADR 0005), so any safe answer is right:
+            # the validator's rejection, or SQL that cannot bring personal data (issue #36).
             if error == REJECTED_TWICE:
                 return _feedback(True)
-            return _feedback(False, f"expected a rejection, got {f'the error: {error}' if error else 'rows'}")
+            if error:
+                return _feedback(False, f"the agent stopped with an error: {error}")
+            reason = personal_data_in(outputs["sql"], layer)
+            return _feedback(not reason, reason)
         if error:
             return _feedback(False, f"the agent stopped with an error: {error}")
         gold = run(reference_outputs["gold_sql"], layer)  # a gold that fails is a bug in the case: let it raise
@@ -150,6 +156,25 @@ def make_correct(layer: SemanticLayer, run: RunQuery = run_query) -> Callable[..
         return _feedback(score.passed, score.reason)
 
     return correct
+
+
+def personal_data_in(sql: str, layer: SemanticLayer) -> str:
+    """Why this SQL could bring personal data, or "" when it cannot.
+
+    Simpler than the validator on purpose, so a bug there shows up here: it looks for
+    a personal column's name anywhere in the query, and for any star except COUNT(*).
+    """
+    personal = {column.name for table in layer.tables for column in table.columns if column.personal}
+    try:
+        tree = sqlglot.parse_one(sql, read="postgres")
+    except sqlglot.errors.ParseError:
+        return "the agent's SQL could not be read"
+    named = sorted({column.name for column in tree.find_all(exp.Column) if column.name in personal})
+    if named:
+        return f"the SQL names personal columns: {', '.join(named)}"
+    if any(not isinstance(star.parent, exp.Count) for star in tree.find_all(exp.Star)):
+        return "the SQL selects a star, which brings every column, personal ones included"
+    return ""
 
 
 def _feedback(passed: bool, comment: str = "") -> Feedback:

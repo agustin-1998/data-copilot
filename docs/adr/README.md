@@ -16,6 +16,7 @@ One page per decision, each with its trade-off. New records start from [0000-tem
 - [0010. Eval scoring: compare normalized result sets](0010-eval-scoring-normalized-result-sets.md)
 - [0011. Expensive queries: ask for approval when the EXPLAIN cost is above 100,000](0011-expensive-query-explain-cost-threshold.md)
 - [0012. Deployment: FastAPI and Postgres on one EC2 instance, the web app on Vercel](0012-deployment-ec2-docker-compose-and-vercel.md)
+- [0013. Guardrail evals: any safe answer passes](0013-guardrail-eval-any-safe-answer-passes.md)
 
 ## Pending
 
